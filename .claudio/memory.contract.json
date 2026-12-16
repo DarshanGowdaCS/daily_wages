@@ -1,0 +1,93 @@
+{
+  "version": "1",
+  "workspaceId": "99f64cb064339d15",
+  "workspaceName": "Own_app",
+  "enabled": true,
+  "updatedAt": "2026-12-16T15:48:03.596Z",
+  "detectedStack": {
+    "languages": [
+      "Kotlin"
+    ],
+    "frameworks": [],
+    "packageManager": "gradle",
+    "uiLibraries": [],
+    "orm": [],
+    "authLibraries": [],
+    "validationLibraries": [],
+    "paymentLibraries": [],
+    "testTools": [],
+    "scripts": {},
+    "importantDirs": [
+      "my_app/android"
+    ],
+    "sensitiveFiles": []
+  },
+  "sections": {
+    "stack": [],
+    "packageManager": [],
+    "architectureRules": [],
+    "codingConventions": [],
+    "sensitiveFiles": [],
+    "forbiddenActions": [],
+    "allowedCommands": [],
+    "businessRules": [],
+    "integrationRules": [],
+    "testingExpectations": [],
+    "agentInstructions": [],
+    "openQuestions": []
+  },
+  "packages": [
+    {
+      "path": "my_app/android",
+      "name": "my_app/android",
+      "detectedStack": {
+        "languages": [
+          "Kotlin"
+        ],
+        "frameworks": [],
+        "packageManager": "gradle",
+        "uiLibraries": [],
+        "orm": [],
+        "authLibraries": [],
+        "validationLibraries": [],
+        "paymentLibraries": [],
+        "testTools": [],
+        "scripts": {},
+        "importantDirs": [],
+        "sensitiveFiles": []
+      },
+      "items": [
+        {
+          "id": "my_app/android:fact:JVM project detected.",
+          "text": "JVM project detected.",
+          "kind": "fact",
+          "source": "repo_detected",
+          "confidence": "confirmed",
+          "scope": "package",
+          "evidence": {
+            "file": "my_app/android/build.gradle.kts"
+          },
+          "appliesTo": [
+            "my_app/android"
+          ],
+          "lastVerifiedAt": "2026-12-16T15:48:03.596Z"
+        },
+        {
+          "id": "my_app/android:command:./gradlew build / ./gradlew test / ./gra",
+          "text": "./gradlew build / ./gradlew test / ./gradlew check.",
+          "kind": "command",
+          "source": "repo_detected",
+          "confidence": "confirmed",
+          "scope": "package",
+          "evidence": {
+            "file": "my_app/android/build.gradle.kts"
+          },
+          "appliesTo": [
+            "my_app/android"
+          ],
+          "lastVerifiedAt": "2026-12-16T15:48:03.596Z"
+        }
+      ]
+    }
+  ]
+}
