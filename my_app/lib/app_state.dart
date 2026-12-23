@@ -1,20 +1,147 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'account_api.dart';
+import 'contact_access.dart';
+import 'incoming_requests.dart';
+import 'job_request.dart';
 import 'models.dart';
+import 'request_flow.dart';
+import 'session_store.dart';
 import 'strings.dart';
+import 'subscription_api.dart';
 import 'theme.dart';
+import 'worker_directory.dart';
+import 'worker_api.dart';
 
-/// All app data lives in memory; there is no backend yet.
+/// Data lives in memory and is mirrored to [SessionStore] when one is given;
+/// there is no backend yet.
 class AppState extends ChangeNotifier {
-  AppState() {
-    _seed();
+  /// [clock] drives the demo subscription; [contactAccess] and
+  /// [subscriptionApi] are replaced by real backend implementations.
+  AppState({
+    DateTime Function()? clock,
+    ContactAccessService? contactAccess,
+    WorkerApi? workerApi,
+    AccountApi? accountApi,
+    WorkerDirectory? workerDirectory,
+    RequestApi? requestApi,
+    SubscriptionApi? subscriptionApi,
+    this.store,
+  }) : workerApi = workerApi ?? const DemoWorkerApi(),
+       accountApi = accountApi ?? const UnavailableAccountApi() {
+    final requestApi0 = requestApi ?? const UnavailableRequestApi();
+    requests = RequestCenter(requestApi0);
+    incoming = IncomingRequests(requestApi0);
+    final demo = DemoWorkerDirectory();
+    final demoSubscription = DemoSubscriptionApi(clock: clock);
+    this.workerDirectory = workerDirectory ?? demo;
+    this.subscriptionApi = subscriptionApi ?? demoSubscription;
+    this.contactAccess =
+        contactAccess ??
+        DemoContactAccessService(
+          hasActiveSubscription: () => demoSubscription.hasAccess,
+          workerAllowsContact: demo.allowsContact,
+        );
   }
 
-  int _nextId = 100;
-  int _id() => _nextId++;
+  final SessionStore? store;
+  final WorkerApi workerApi;
+
+  /// Worker discovery for businesses. The default is demo data.
+  late final WorkerDirectory workerDirectory;
+
+  /// Phone change, photo upload, consent, deletion and logout all go through
+  /// this. The default reports every call as unavailable.
+  final AccountApi accountApi;
+  late final ContactAccessService contactAccess;
+
+  /// Plans, status and purchases; the default is an in-memory demo.
+  late final SubscriptionApi subscriptionApi;
+
+  /// Requests this business has sent, kept while they are open.
+  late final RequestCenter requests;
+
+  /// Requests addressed to this worker; running only while the worker home
+  /// is showing and the worker is available.
+  late final IncomingRequests incoming;
+
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+    store?.save(_toJson());
+  }
+
+  /// True when a user signed in earlier and has not logged out or deleted.
+  bool get isSignedIn => phone.isNotEmpty && role != null;
+
+  Map<String, Object?> _toJson() => {
+    'language': language.name,
+    'languageSelected': languageSelected,
+    'role': role?.name,
+    'phone': phone,
+    'workerName': workerName,
+    'skills': [for (final s in skills) s.name],
+    'primarySkill': primarySkill?.name,
+    'available': available,
+    'dailyRate': dailyRate,
+    'workRadiusKm': workRadiusKm,
+    'experienceYears': experienceYears,
+    'workerRating': workerRating,
+    'workerJobsDone': workerJobsDone,
+    'workerArea': workerArea,
+    'avatarUrl': avatarUrl,
+    'allowContactSharing': allowContactSharing,
+    'businessName': businessName,
+    'ownerName': ownerName,
+    'businessAddress': businessAddress,
+    'businessRating': businessRating,
+    'searchAreaName': searchArea?.name,
+  };
+
+  /// Loads the saved session. Unreadable data is ignored and the app starts
+  /// signed out.
+  Future<void> restore() async {
+    try {
+      final j = await store?.load();
+      if (j == null) return;
+      Skill? skill(Object? name) =>
+          name == null ? null : Skill.values.byName(name as String);
+      language = AppLanguage.values.byName(j['language']! as String);
+      // Sessions saved before this flag existed already chose a language.
+      languageSelected = j['languageSelected'] as bool? ?? true;
+      role = j['role'] == null
+          ? null
+          : UserRole.values.byName(j['role']! as String);
+      phone = j['phone']! as String;
+      workerName = j['workerName']! as String;
+      skills = {for (final n in j['skills']! as List) skill(n)!};
+      primarySkill = skill(j['primarySkill']);
+      available = j['available']! as bool;
+      dailyRate = j['dailyRate']! as int;
+      workRadiusKm = j['workRadiusKm']! as int;
+      experienceYears = j['experienceYears']! as int;
+      workerRating = (j['workerRating']! as num).toDouble();
+      workerJobsDone = j['workerJobsDone']! as int;
+      workerArea = j['workerArea']! as String;
+      avatarUrl = j['avatarUrl'] as String?;
+      allowContactSharing = j['allowContactSharing']! as bool;
+      businessName = j['businessName']! as String;
+      ownerName = j['ownerName']! as String;
+      businessAddress = j['businessAddress']! as String;
+      businessRating = (j['businessRating']! as num).toDouble();
+      final areaName = j['searchAreaName'] as String?;
+      searchArea = areaName == null ? null : SearchArea.named(areaName);
+    } on Object {
+      phone = '';
+      role = null;
+    }
+  }
 
   // ---- Session ----
   AppLanguage language = AppLanguage.english;
+
+  /// False until the user picks a language, so the picker shows once.
+  bool languageSelected = false;
   UserRole? role;
   String phone = '';
 
@@ -24,6 +151,7 @@ class AppState extends ChangeNotifier {
 
   void setLanguage(AppLanguage value) {
     language = value;
+    languageSelected = true;
     notifyListeners();
   }
 
@@ -34,74 +162,74 @@ class AppState extends ChangeNotifier {
 
   void signIn(String phoneNumber) {
     phone = phoneNumber;
-    if (deletionPhone == phoneNumber && deletionDue) _purgeAccount();
     notifyListeners();
   }
 
-  // ---- Account deletion ----
-  /// Grace period during which a deletion request can still be cancelled.
-  static const deletionGrace = Duration(hours: 48);
-
-  DateTime? deletionScheduledAt;
-  String? deletionPhone;
-
-  bool get deletionPending => deletionScheduledAt != null;
-  bool get deletionDue =>
-      deletionScheduledAt != null &&
-      !DateTime.now().isBefore(deletionScheduledAt!);
-
-  void requestDeletion() {
-    deletionScheduledAt = DateTime.now().add(deletionGrace);
-    deletionPhone = phone;
+  /// Stores a number the backend has verified, e.g. `9876543210`.
+  void setVerifiedPhone(String nationalNumber) {
+    phone = '+91 $nationalNumber';
     notifyListeners();
   }
 
-  void cancelDeletion() {
-    deletionScheduledAt = null;
-    deletionPhone = null;
-    notifyListeners();
-  }
-
-  /// Demo stand-in for the server-side erasure job.
-  void _purgeAccount() {
-    deletionScheduledAt = null;
-    deletionPhone = null;
+  /// Ends the session and removes the profile and identifiers kept on this
+  /// device so the next person using it cannot see them. The language
+  /// choice stays.
+  void signOut() {
+    phone = '';
+    role = null;
     workerName = 'New worker';
     skills = {};
+    primarySkill = null;
     available = true;
-    alertsOn = true;
     dailyRate = 800;
     workRadiusKm = 10;
     workerRating = 0;
     workerJobsDone = 0;
+    experienceYears = 0;
+    workerArea = '';
+    avatarUrl = null;
+    allowContactSharing = false;
     businessName = 'My Business';
     ownerName = '';
     businessAddress = '';
     businessRating = 0;
-    hiredBefore = 0;
-    _seed();
-    applications.clear();
-    records.clear();
-    postedJobs.clear();
-  }
-
-  void signOut() {
-    phone = '';
-    role = null;
+    subscription = SubscriptionInfo.none;
+    resetSearch();
+    requests.clear();
+    incoming.stop();
     notifyListeners();
   }
 
   // ---- Worker profile ----
   String workerName = 'Ramesh Kumar';
   Set<Skill> skills = {Skill.mason, Skill.helper};
+  Skill? primarySkill = Skill.mason;
   bool available = true;
-  bool alertsOn = true;
   int dailyRate = 800;
   int workRadiusKm = 10;
+  int experienceYears = 5;
   double workerRating = 4.5;
   int workerJobsDone = 32;
 
-  String get workerFirstName => workerName.split(' ').first;
+  /// Approximate locality shown to businesses; never a full address.
+  String workerArea = 'Sector 12';
+
+  /// Uploaded profile picture; null shows the default avatar.
+  String? avatarUrl;
+
+  /// Explicit consent to share the phone number with subscribed businesses.
+  bool allowContactSharing = false;
+
+  /// The chosen main skill, or the first selected skill if none is valid.
+  Skill? get mainSkill {
+    if (primarySkill != null && skills.contains(primarySkill)) {
+      return primarySkill;
+    }
+    for (final s in Skill.workerOptions) {
+      if (skills.contains(s)) return s;
+    }
+    return null;
+  }
 
   void setWorkerName(String value) {
     if (value.trim().isEmpty) return;
@@ -111,17 +239,52 @@ class AppState extends ChangeNotifier {
 
   void setSkills(Set<Skill> value) {
     skills = value;
+    if (primarySkill != null && !value.contains(primarySkill)) {
+      primarySkill = null;
+    }
     notifyListeners();
   }
 
-  void setAvailable(bool value) {
+  void setPrimarySkill(Skill value) {
+    if (!skills.contains(value)) return;
+    primarySkill = value;
+    notifyListeners();
+  }
+
+  /// True while an availability change is waiting for the backend.
+  bool availabilityBusy = false;
+
+  /// Shows [value] immediately and rolls back if the backend rejects it.
+  /// Returns false when the change failed or another one is in progress.
+  Future<bool> setAvailable(bool value) async {
+    if (availabilityBusy) return false;
+    final previous = available;
     available = value;
+    availabilityBusy = true;
     notifyListeners();
+    var ok = true;
+    try {
+      await workerApi.updateAvailability(available: value);
+    } on Object {
+      available = previous;
+      ok = false;
+    }
+    availabilityBusy = false;
+    notifyListeners();
+    return ok;
   }
 
-  void setAlerts(bool value) {
-    alertsOn = value;
-    notifyListeners();
+  /// Saves [value] to the backend, then updates the local profile.
+  /// Returns false when empty or when the backend call fails.
+  Future<bool> saveSkills(Set<Skill> value) async {
+    if (value.isEmpty) return false;
+    try {
+      await workerApi.updateSkills(value);
+    } on Object {
+      return false;
+    }
+    setSkills(value);
+    return true;
   }
 
   void setDailyRate(int value) {
@@ -134,55 +297,24 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ---- Worker jobs ----
-  late List<Job> openJobs;
-  late List<JobApplication> applications;
-  late List<WorkRecord> records;
-
-  JobApplication? applicationFor(Job job) {
-    for (final a in applications) {
-      if (a.job.id == job.id) return a;
-    }
-    return null;
-  }
-
-  List<Job> get jobsNearby =>
-      openJobs.where((j) => j.distanceKm <= workRadiusKm).toList()
-        ..sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
-
-  int get newJobsCount =>
-      jobsNearby.where((j) => applicationFor(j) == null).length;
-
-  /// Returns false if the worker had already applied.
-  bool applyTo(Job job) {
-    if (applicationFor(job) != null) return false;
-    applications.insert(0, JobApplication(job, ApplicationStatus.waiting));
-    notifyListeners();
-    return true;
-  }
-
-  void checkIn(JobApplication application) {
-    application.checkedInAt = formatTime(TimeOfDay.now());
+  void setExperience(int years) {
+    experienceYears = years.clamp(0, 60);
     notifyListeners();
   }
 
-  int get monthTotal => records.fold(0, (sum, r) => sum + r.amount);
-  int get monthReceived =>
-      records.where((r) => r.paid).fold(0, (sum, r) => sum + r.amount);
-  int get monthPending => monthTotal - monthReceived;
-  int get daysWorked => records.fold(0, (sum, r) => sum + r.days);
+  void setWorkerArea(String value) {
+    workerArea = value.trim();
+    notifyListeners();
+  }
 
-  /// Reports every unpaid record; returns how many were newly reported.
-  int reportPendingPayments() {
-    var count = 0;
-    for (final r in records) {
-      if (!r.paid && !r.reported) {
-        r.reported = true;
-        count++;
-      }
-    }
-    if (count > 0) notifyListeners();
-    return count;
+  void setAvatarUrl(String? value) {
+    avatarUrl = value;
+    notifyListeners();
+  }
+
+  void setAllowContactSharing(bool value) {
+    allowContactSharing = value;
+    notifyListeners();
   }
 
   // ---- Business ----
@@ -190,16 +322,6 @@ class AppState extends ChangeNotifier {
   String ownerName = 'Mr. Sharma';
   String businessAddress = 'Sector 12, Near Bus Stand';
   double businessRating = 4.6;
-  final int _baseJobsPosted = 46;
-  int hiredBefore = 206;
-  late List<PostedJob> postedJobs;
-  late List<AvailableWorker> availableWorkers;
-
-  int get jobsPostedTotal => _baseJobsPosted + postedJobs.length;
-  int get workersHiredTotal => hiredBefore + totalHired;
-  int get activeJobs => postedJobs.length;
-  int get totalApplied => postedJobs.fold(0, (sum, j) => sum + j.appliedCount);
-  int get totalHired => postedJobs.fold(0, (sum, j) => sum + j.hiredCount);
 
   void setBusinessName(String value) {
     if (value.trim().isEmpty) return;
@@ -207,393 +329,53 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  PostedJob? postedJobById(int id) {
-    for (final j in postedJobs) {
-      if (j.id == id) return j;
+  // ---- Business subscription ----
+
+  /// The server's last answer, kept in memory only. It is for display; the
+  /// server re-checks access whenever a number is requested.
+  SubscriptionInfo subscription = SubscriptionInfo.none;
+
+  /// Throws when the server cannot be asked; the last answer stays.
+  Future<void> refreshSubscription() async {
+    subscription = await subscriptionApi.status();
+    notifyListeners();
+  }
+
+  // ---- Find workers (business) ----
+
+  /// Skill categories shown on the business home. Starts with the built-in
+  /// list; [loadCategories] swaps in the server's list when it answers.
+  List<Skill> categories = Skill.workerOptions;
+
+  /// Where the business is looking for workers. A chosen place name is saved;
+  /// device coordinates are kept in memory only.
+  SearchArea? searchArea;
+
+  /// True once location was offered since sign-in, so it is not offered again
+  /// each time the home screen is rebuilt.
+  bool locationOffered = false;
+
+  Future<void> loadCategories() async {
+    try {
+      final list = await workerDirectory.fetchSkills();
+      if (list.isEmpty) return;
+      categories = list;
+      notifyListeners();
+    } on Object {
+      // Keep the built-in categories.
     }
-    return null;
   }
 
-  PostedJob postJob({
-    required Skill skill,
-    required int count,
-    required int pay,
-    required DateTime date,
-    required TimeOfDay start,
-    required String address,
-    required Set<Facility> facilities,
-    required String notes,
-  }) {
-    final job = PostedJob(
-      id: _id(),
-      skill: skill,
-      count: count,
-      pay: pay,
-      date: date,
-      start: start,
-      address: address,
-      facilities: facilities,
-      notes: notes,
-    );
-    postedJobs.insert(0, job);
-    notifyListeners();
-    return job;
-  }
-
-  /// Returns false when every position is already filled.
-  bool hire(PostedJob job, Applicant applicant) {
-    if (job.hiredCount >= job.count) return false;
-    applicant.status = ApplicantStatus.hired;
-    notifyListeners();
-    return true;
-  }
-
-  void reject(Applicant applicant) {
-    applicant.status = ApplicantStatus.rejected;
+  void setSearchArea(SearchArea? value) {
+    if (value == searchArea) return;
+    searchArea = value;
     notifyListeners();
   }
 
-  /// Hired workers of today's jobs, paired with their job.
-  List<(PostedJob, Applicant)> get todaysWork => [
-    for (final job in postedJobs.where((j) => j.isToday))
-      for (final a in job.applicants.where(
-        (a) => a.status == ApplicantStatus.hired,
-      ))
-        (job, a),
-  ];
-
-  void markAbsent(Applicant a) {
-    a.attendance = Attendance.absent;
-    notifyListeners();
-  }
-
-  void reportAbsent(Applicant a) {
-    a.reported = true;
-    notifyListeners();
-  }
-
-  void pay(Applicant a) {
-    a.paid = true;
-    notifyListeners();
-  }
-
-  /// Pays every worker who reached and is still unpaid; returns the total.
-  int payAllReached() {
-    var total = 0;
-    for (final (job, a) in todaysWork) {
-      if (a.attendance == Attendance.reached && !a.paid) {
-        a.paid = true;
-        total += job.pay;
-      }
-    }
-    notifyListeners();
-    return total;
-  }
-
-  int get unpaidReachedTotal => todaysWork
-      .where((e) => e.$2.attendance == Attendance.reached && !e.$2.paid)
-      .fold(0, (sum, e) => sum + e.$1.pay);
-
-  void rate(Applicant a, int stars) {
-    a.givenRating = stars;
-    notifyListeners();
-  }
-
-  void toggleInvite(AvailableWorker w) {
-    w.invited = !w.invited;
-    notifyListeners();
-  }
-
-  // ---- Seed data ----
-  void _seed() {
-    final t = today();
-    final tm = tomorrow();
-    const t7 = TimeOfDay(hour: 7, minute: 0);
-
-    final mason = Job(
-      id: 1,
-      skill: Skill.mason,
-      business: 'Sharma Builders',
-      distanceKm: 1.2,
-      rating: 4.6,
-      wage: 800,
-      needed: 3,
-      date: t,
-      start: t7,
-      end: const TimeOfDay(hour: 17, minute: 0),
-      address: 'Sector 12, Near Bus Stand',
-      lunch: true,
-    );
-    final helper = Job(
-      id: 2,
-      skill: Skill.helper,
-      business: 'Raj Constructions',
-      distanceKm: 2.5,
-      rating: 4.1,
-      wage: 550,
-      needed: 5,
-      date: t,
-      start: const TimeOfDay(hour: 8, minute: 0),
-      end: const TimeOfDay(hour: 17, minute: 0),
-      address: 'Phase 2, Main Road',
-    );
-    final painter = Job(
-      id: 3,
-      skill: Skill.painter,
-      business: 'Home work',
-      distanceKm: 4,
-      wage: 700,
-      needed: 2,
-      date: tm,
-      start: const TimeOfDay(hour: 9, minute: 0),
-      end: const TimeOfDay(hour: 18, minute: 0),
-      address: 'Green Park Lane',
-      verified: false,
-    );
-    final loading = Job(
-      id: 4,
-      skill: Skill.loading,
-      business: 'Gupta Traders',
-      distanceKm: 1.8,
-      rating: 4.3,
-      wage: 650,
-      needed: 4,
-      date: t,
-      start: const TimeOfDay(hour: 6, minute: 0),
-      end: const TimeOfDay(hour: 12, minute: 0),
-      address: 'Grain Market, Gate 2',
-    );
-    final carpenter = Job(
-      id: 5,
-      skill: Skill.carpenter,
-      business: 'Verma Interiors',
-      distanceKm: 3.2,
-      rating: 4.5,
-      wage: 900,
-      needed: 2,
-      date: tm,
-      start: const TimeOfDay(hour: 9, minute: 0),
-      end: const TimeOfDay(hour: 18, minute: 0),
-      address: 'Sector 9, Market Road',
-      lunch: true,
-    );
-    final cleaning = Job(
-      id: 6,
-      skill: Skill.cleaning,
-      business: 'City Mall',
-      distanceKm: 5.5,
-      rating: 4,
-      wage: 500,
-      needed: 6,
-      date: t,
-      start: const TimeOfDay(hour: 6, minute: 0),
-      end: const TimeOfDay(hour: 14, minute: 0),
-      address: 'MG Road',
-    );
-    openJobs = [mason, helper, painter, loading, carpenter, cleaning];
-
-    applications = [
-      JobApplication(mason, ApplicationStatus.accepted),
-      JobApplication(helper, ApplicationStatus.waiting),
-      JobApplication(painter, ApplicationStatus.full),
-    ];
-
-    records = [
-      WorkRecord(
-        skill: Skill.mason,
-        title: 'Mason – Sharma Builders',
-        when: 'Today',
-        amount: 800,
-        paid: false,
-      ),
-      WorkRecord(
-        skill: Skill.loading,
-        title: 'Loading',
-        when: 'Yesterday',
-        amount: 600,
-      ),
-      WorkRecord(
-        skill: Skill.helper,
-        title: 'Helper',
-        when: '10 Dec',
-        amount: 550,
-      ),
-      WorkRecord(
-        skill: null,
-        title: 'Earlier this month',
-        when: '15 days',
-        amount: 10450,
-        days: 15,
-      ),
-    ];
-
-    final masonPost = PostedJob(
-      id: 1,
-      skill: Skill.mason,
-      count: 3,
-      pay: 800,
-      date: t,
-      start: t7,
-      address: businessAddress,
-      facilities: {Facility.lunch},
-      applicants: [
-        Applicant(
-          id: 1,
-          name: 'Ramesh Kumar',
-          rating: 4.5,
-          jobs: 32,
-          distanceKm: 1.2,
-          status: ApplicantStatus.hired,
-          attendance: Attendance.reached,
-          reachedAt: '7:05 AM',
-        ),
-        Applicant(
-          id: 2,
-          name: 'Suresh Patil',
-          rating: 4.8,
-          jobs: 51,
-          distanceKm: 3,
-          status: ApplicantStatus.hired,
-          attendance: Attendance.reached,
-          reachedAt: '6:55 AM',
-        ),
-        Applicant(
-          id: 3,
-          name: 'Anil Yadav',
-          rating: 3.9,
-          jobs: 8,
-          distanceKm: 5,
-          verified: false,
-        ),
-        Applicant(
-          id: 4,
-          name: 'Dinesh Bhoir',
-          rating: 4.0,
-          jobs: 12,
-          distanceKm: 4,
-        ),
-        Applicant(
-          id: 5,
-          name: 'Prakash Rane',
-          rating: 4.3,
-          jobs: 20,
-          distanceKm: 6,
-        ),
-      ],
-    );
-    final helperPost = PostedJob(
-      id: 2,
-      skill: Skill.helper,
-      count: 5,
-      pay: 550,
-      date: tm,
-      start: const TimeOfDay(hour: 8, minute: 0),
-      address: businessAddress,
-      applicants: [
-        Applicant(
-          id: 6,
-          name: 'Kamal Jadhav',
-          rating: 4.2,
-          jobs: 18,
-          distanceKm: 2,
-          status: ApplicantStatus.hired,
-        ),
-        Applicant(
-          id: 7,
-          name: 'Arjun Thakur',
-          rating: 4.4,
-          jobs: 25,
-          distanceKm: 3.5,
-          status: ApplicantStatus.hired,
-        ),
-      ],
-    );
-    postedJobs = [masonPost, helperPost];
-
-    availableWorkers = [
-      AvailableWorker(
-        id: 1,
-        name: 'Mohan Lal',
-        skill: Skill.mason,
-        rating: 4.7,
-        distanceKm: 0.8,
-        rate: 800,
-      ),
-      AvailableWorker(
-        id: 2,
-        name: 'Vijay Singh',
-        skill: Skill.mason,
-        rating: 4.4,
-        distanceKm: 2,
-        rate: 750,
-      ),
-      AvailableWorker(
-        id: 3,
-        name: 'Kiran Desai',
-        skill: Skill.mason,
-        rating: 4.2,
-        distanceKm: 3,
-        rate: 780,
-        freeToday: false,
-      ),
-      AvailableWorker(
-        id: 4,
-        name: 'Babu Rao',
-        skill: Skill.helper,
-        rating: 4.1,
-        distanceKm: 1.1,
-        rate: 550,
-      ),
-      AvailableWorker(
-        id: 5,
-        name: 'Salim Khan',
-        skill: Skill.helper,
-        rating: 4.5,
-        distanceKm: 2.4,
-        rate: 600,
-      ),
-      AvailableWorker(
-        id: 6,
-        name: 'Gopal Nair',
-        skill: Skill.painter,
-        rating: 4.6,
-        distanceKm: 1.9,
-        rate: 700,
-      ),
-      AvailableWorker(
-        id: 7,
-        name: 'Imran Shaikh',
-        skill: Skill.painter,
-        rating: 4.0,
-        distanceKm: 3.8,
-        rate: 650,
-        freeToday: false,
-      ),
-      AvailableWorker(
-        id: 8,
-        name: 'Harish Gowda',
-        skill: Skill.carpenter,
-        rating: 4.8,
-        distanceKm: 2.7,
-        rate: 900,
-      ),
-      AvailableWorker(
-        id: 9,
-        name: 'Rajesh Mishra',
-        skill: Skill.electrician,
-        rating: 4.5,
-        distanceKm: 1.5,
-        rate: 950,
-      ),
-      AvailableWorker(
-        id: 10,
-        name: 'Deepak Chavan',
-        skill: Skill.plumber,
-        rating: 4.3,
-        distanceKm: 2.2,
-        rate: 850,
-      ),
-    ];
+  void resetSearch() {
+    searchArea = null;
+    locationOffered = false;
+    categories = Skill.workerOptions;
   }
 }
 

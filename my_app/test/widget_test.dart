@@ -2,10 +2,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:my_app/contact_access.dart';
 import 'package:my_app/location_gate.dart';
 import 'package:my_app/main.dart';
 
 class _FakeLocation extends LocationAccess {
+  @override
+  Future<bool> hasPermission() async => true;
+
+  @override
+  Future<DeviceFix> currentFix() async =>
+      (latitude: 28.613939, longitude: 77.209021, accuracyMeters: 20.0);
+
+  @override
+  Future<String?> placeName(double latitude, double longitude) async => null;
+
   bool serviceOn = true;
 
   @override
@@ -22,20 +33,35 @@ class _FakeLocation extends LocationAccess {
   Future<void> openAppSettings() async {}
 }
 
+class _FakeDialer extends PhoneDialer {
+  final dialed = <String>[];
+
+  @override
+  Future<bool> dial(String number) async {
+    dialed.add(number);
+    return true;
+  }
+}
+
 late _FakeLocation _location;
+late _FakeDialer _dialer;
 
 Future<void> _openApp(WidgetTester tester) async {
   _location = _FakeLocation();
+  _dialer = _FakeDialer();
   locationAccess = _location;
+  phoneDialer = _dialer;
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 2.5;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(const KaamNowApp());
 }
 
-Future<void> _login(WidgetTester tester, String roleLabel) async {
-  await tester.tap(find.text('NEXT ➜'));
-  await tester.pumpAndSettle();
+Future<void> _login(
+  WidgetTester tester,
+  String roleLabel, {
+  bool pickLanguage = true,
+}) async {
   await tester.tap(find.text(roleLabel));
   await tester.pumpAndSettle();
 
@@ -48,137 +74,146 @@ Future<void> _login(WidgetTester tester, String roleLabel) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('✔ CONTINUE'));
   await tester.pumpAndSettle();
+  if (pickLanguage) {
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+  }
+}
+
+Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
+  // Long lists build lazily, so bring the item into the tree first.
+  if (finder.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      finder,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
 }
 
 void main() {
-  testWidgets('Language, role and OTP login lead to worker skills', (
+  testWidgets('Role and OTP login lead to the language picker, then home', (
     tester,
   ) async {
     await _openApp(tester);
+    expect(find.text('I WANT WORK'), findsOneWidget);
+
+    await _login(tester, 'I WANT WORK', pickLanguage: false);
     expect(find.text('हिन्दी'), findsOneWidget);
+    expect(find.text('English'), findsOneWidget);
 
-    await _login(tester, 'I WANT WORK');
-    expect(find.text('What work do you do?'), findsOneWidget);
-    expect(find.text('NEXT ➜'), findsOneWidget);
-
-    await tester.tap(find.text('NEXT ➜'));
+    await tester.tap(find.text('English'));
     await tester.pumpAndSettle();
-    expect(find.text('🙏 Namaste, Ramesh'), findsOneWidget);
-    expect(find.text('3 new jobs near you'), findsOneWidget);
+    expect(find.text('Available for Work'), findsOneWidget);
+    expect(find.text('My Skills'), findsOneWidget);
   });
 
-  testWidgets('Worker can apply to a job and see it in My Jobs', (
+  testWidgets('Worker navigation has no job screens and shows profile tabs', (
     tester,
   ) async {
     await _openApp(tester);
     await _login(tester, 'I WANT WORK');
-    await tester.tap(find.text('NEXT ➜'));
-    await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.work));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('✔ APPLY').first);
-    await tester.pumpAndSettle();
-    expect(find.text('✔ Applied. The owner will contact you'), findsOneWidget);
+    expect(find.text('Available for Work'), findsOneWidget);
+    for (final label in ['Home', 'Profile']) {
+      expect(find.text(label), findsWidgets);
+    }
+    expect(find.byIcon(Icons.construction), findsNothing);
+    expect(find.byIcon(Icons.event_available), findsNothing);
+    expect(find.text('Jobs'), findsNothing);
+    expect(find.text('My Jobs'), findsNothing);
+    expect(find.textContaining('APPLY'), findsNothing);
 
-    await tester.tap(find.byIcon(Icons.assignment));
+    await tester.tap(find.byIcon(Icons.account_circle));
     await tester.pumpAndSettle();
-    expect(find.text('📍 I REACHED (Check-in)'), findsOneWidget);
+    for (final label in [
+      'Edit Profile',
+      'Change Mobile Number',
+      'Change Language',
+      'Privacy Policy',
+      'Manage Privacy & Consent',
+      'Delete Account',
+      'Help & Support',
+      'Logout',
+    ]) {
+      expect(find.text(label), findsWidgets);
+    }
   });
 
-  testWidgets('Business can post a job through the 4 steps', (tester) async {
+  testWidgets('Contact sharing stays off when the server cannot record it', (
+    tester,
+  ) async {
     await _openApp(tester);
-    await _login(tester, 'I NEED WORKERS');
-    expect(find.text('🏢 Sharma Builders'), findsOneWidget);
+    await _login(tester, 'I WANT WORK');
 
-    await tester.tap(find.text('➕ POST NEW JOB'));
+    await tester.tap(find.byIcon(Icons.account_circle));
     await tester.pumpAndSettle();
-    expect(find.text('➕ Post Job – Step 1/4'), findsOneWidget);
+    await _tapVisible(tester, find.text('Manage Privacy & Consent'));
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
 
-    await tester.tap(find.text('Carpenter'));
-    await tester.pump();
-    await tester.tap(find.text('NEXT ➜'));
+    await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
-    expect(find.text('➕ Post Job – Step 2/4'), findsOneWidget);
-
-    await tester.tap(find.text('NEXT ➜'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('NEXT ➜'));
-    await tester.pumpAndSettle();
-    expect(find.text('➕ Post Job – Step 4/4'), findsOneWidget);
-
-    await tester.tap(find.text('✔ POST JOB'));
-    await tester.pumpAndSettle();
-    expect(find.text('🔨 Carpenter ×1'), findsOneWidget);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    expect(
+      find.text('This service is not available yet. Please try again later.'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('Business can hire an applicant', (tester) async {
+  testWidgets('Business profile shows subscription state and renew flow', (
+    tester,
+  ) async {
     await _openApp(tester);
     await _login(tester, 'I NEED WORKERS');
-
-    await tester.tap(find.text('🧱 Mason ×3'));
+    await tester.tap(find.byIcon(Icons.business));
     await tester.pumpAndSettle();
-    expect(find.text('Hired: 2 of 3'), findsOneWidget);
 
-    await tester.tap(find.text('✔ HIRE').first);
+    expect(find.text('No active subscription'), findsOneWidget);
+    await _tapVisible(tester, find.text('Choose Your Plan'));
+    expect(find.text('Subscribe'), findsNWidgets(3));
+
+    await _tapVisible(tester, find.text('Subscribe').first);
+    await tester.scrollUntilVisible(
+      find.text('Subscription active'),
+      -300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Subscription active'), findsOneWidget);
+    expect(find.textContaining('Valid until'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.business));
     await tester.pumpAndSettle();
-    expect(find.text('Hired: 3 of 3'), findsOneWidget);
+    expect(find.text('Subscription active'), findsOneWidget);
+    expect(find.text('🚪 LOG OUT'), findsOneWidget);
+    expect(find.text('Delete Account'), findsOneWidget);
   });
 
   testWidgets('Login asks the user to switch location on', (tester) async {
     await _openApp(tester);
     _location.serviceOn = false;
-    await _login(tester, 'I WANT WORK');
+    await _login(tester, 'I WANT WORK', pickLanguage: false);
     expect(find.text('📍 Turn on location'), findsOneWidget);
-    expect(find.text('What work do you do?'), findsNothing);
+    expect(find.text('English'), findsNothing);
 
     _location.serviceOn = true;
     await tester.tap(find.text("I'VE DONE IT"));
     await tester.pumpAndSettle();
-    expect(find.text('What work do you do?'), findsOneWidget);
+    expect(find.text('English'), findsOneWidget);
   });
 
-  testWidgets('Account deletion needs consent, then can be cancelled', (
-    tester,
-  ) async {
+  testWidgets('Business can log out from the profile', (tester) async {
     await _openApp(tester);
-    await _login(tester, 'I WANT WORK');
-    await tester.tap(find.text('NEXT ➜'));
+    await _login(tester, 'I NEED WORKERS');
+    await tester.tap(find.byIcon(Icons.business));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.account_circle));
+    await _tapVisible(tester, find.text('🚪 LOG OUT'));
+    await tester.tap(find.text('Logout').last);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('🗑️ Delete my account'));
-    await tester.tap(find.text('🗑️ Delete my account'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Your consent'), findsOneWidget);
-    final deleteButton = find.text('🗑️ DELETE MY ACCOUNT');
-    await tester.tap(deleteButton);
-    await tester.pumpAndSettle();
-    expect(find.text('Delete my account?'), findsNothing);
-
-    await tester.ensureVisible(find.byKey(const Key('delete_consent')));
-    await tester.tap(find.byKey(const Key('delete_consent')));
-    await tester.pump();
-    await tester.tap(deleteButton);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('DELETE'));
-    await tester.pumpAndSettle();
-    expect(find.text('I WANT WORK'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 4));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('I WANT WORK'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, '9876543210');
-    await tester.pump();
-    await tester.tap(find.text('📩 SEND OTP'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('otp_field')), '4725');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('✔ CONTINUE'));
-    await tester.pumpAndSettle();
-    expect(find.text('Cancel account deletion?'), findsOneWidget);
+    expect(find.text('I NEED WORKERS'), findsOneWidget);
   });
 }

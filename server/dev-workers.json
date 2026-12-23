@@ -1,0 +1,7 @@
+[
+  { "id": 1, "name": "Ravi Kumar", "skills": ["electrician", "helper"], "lat": 12.975, "lng": 77.595, "phone": "+910000000001" },
+  { "id": 2, "name": "Suresh Gowda", "skills": ["plumber"], "lat": 12.985, "lng": 77.605, "phone": "+910000000002" },
+  { "id": 3, "name": "Manjunath", "skills": ["electrician", "plumber"], "lat": 13.02, "lng": 77.64, "phone": "+910000000003", "allowContact": false },
+  { "id": 4, "name": "Anil Shetty", "skills": ["painter"], "lat": 12.93, "lng": 77.55, "phone": "+910000000004" },
+  { "id": 5, "name": "Offline Worker", "skills": ["electrician"], "lat": 12.971, "lng": 77.591, "phone": "+910000000005", "available": false }
+]

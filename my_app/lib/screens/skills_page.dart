@@ -2,14 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
 import '../models.dart';
+import '../skill_widgets.dart';
+import '../theme.dart';
 import '../widgets.dart';
-import 'worker/worker_shell.dart';
 
+/// Image grid where the worker picks any number of skills and saves once.
 class SkillsPage extends StatefulWidget {
-  /// When [editing] is true the page is pushed from the profile and pops on save.
-  const SkillsPage({super.key, this.editing = false});
-
-  final bool editing;
+  const SkillsPage({super.key});
 
   @override
   State<SkillsPage> createState() => _SkillsPageState();
@@ -17,17 +16,22 @@ class SkillsPage extends StatefulWidget {
 
 class _SkillsPageState extends State<SkillsPage> {
   late final Set<Skill> _selected = {...context.app.skills};
+  bool _saving = false;
+  static final _options = Skill.workerOptions;
 
-  void _save() {
-    final app = context.app;
-    app.setSkills(_selected);
-    if (widget.editing) {
+  Future<void> _save() async {
+    if (_selected.isEmpty) {
+      showSnack(context, context.tr('select_one_skill'));
+      return;
+    }
+    setState(() => _saving = true);
+    final ok = await context.app.saveSkills({..._selected});
+    if (!mounted) return;
+    if (ok) {
       Navigator.of(context).pop();
     } else {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute<void>(builder: (_) => const WorkerShell()),
-        (route) => false,
-      );
+      setState(() => _saving = false);
+      showSnack(context, context.tr('save_failed'));
     }
   }
 
@@ -35,30 +39,30 @@ class _SkillsPageState extends State<SkillsPage> {
   Widget build(BuildContext context) {
     final lang = context.app.language;
     return Scaffold(
-      appBar: topBar(context, context.tr('what_work')),
-      body: ScreenBody(
+      appBar: topBar(context, context.tr('select_skills')),
+      body: ScreenBody.slivers(
         bottom: BigButton(
-          label: widget.editing ? '✔ SAVE' : '${context.tr('next')} ➜',
-          onPressed: _selected.isEmpty ? null : _save,
+          label: context.tr('save_skills'),
+          onPressed: _saving ? null : _save,
         ),
-        children: [
-          SmallText(context.tr('tap_skills'), center: true),
-          TileGrid(
-            columns: 3,
-            spacing: 8,
-            children: [
-              for (final s in Skill.workerOptions)
-                BigTile(
-                  emoji: s.emoji,
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.all(kSpaceS),
+            sliver: SliverSkillGrid(
+              itemCount: _options.length,
+              itemBuilder: (context, i) {
+                final s = _options[i];
+                return SkillCard(
+                  skill: s,
                   label: s.label(lang),
                   selected: _selected.contains(s),
                   onTap: () => setState(() {
                     if (!_selected.add(s)) _selected.remove(s);
                   }),
-                ),
-            ],
+                );
+              },
+            ),
           ),
-          const VoiceButton(emoji: '🎤', size: 54),
         ],
       ),
     );

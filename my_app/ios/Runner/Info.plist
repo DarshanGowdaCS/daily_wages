@@ -25,7 +25,15 @@
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Your location is used to show jobs and workers near you.</string>
+	<string>Your location is used to show workers near you.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>The camera is used only when you take a profile picture.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Your photos are used only when you choose a profile picture.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>tel</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

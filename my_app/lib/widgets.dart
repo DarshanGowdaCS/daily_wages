@@ -54,24 +54,51 @@ class VoiceAction extends StatelessWidget {
 
 /// Scrollable page content with an optional fixed button area at the bottom.
 class ScreenBody extends StatelessWidget {
-  const ScreenBody({super.key, required this.children, this.bottom});
+  const ScreenBody({
+    super.key,
+    required List<Widget> this.children,
+    this.bottom,
+  }) : slivers = null;
 
-  final List<Widget> children;
+  /// Lazy variant for long content; [slivers] are padded like [children].
+  const ScreenBody.slivers({
+    super.key,
+    required List<Widget> this.slivers,
+    this.bottom,
+  }) : children = null;
+
+  final List<Widget>? children;
+  final List<Widget>? slivers;
   final Widget? bottom;
 
   @override
   Widget build(BuildContext context) {
+    final padding = EdgeInsets.fromLTRB(
+      8,
+      8,
+      8,
+      8 + (bottom == null ? MediaQuery.viewPaddingOf(context).bottom : 0),
+    );
     return Column(
       children: [
         Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 8,
-              children: children,
-            ),
-          ),
+          child: slivers != null
+              ? CustomScrollView(
+                  slivers: [
+                    SliverPadding(
+                      padding: padding,
+                      sliver: SliverMainAxisGroup(slivers: slivers!),
+                    ),
+                  ],
+                )
+              : SingleChildScrollView(
+                  padding: padding,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 8,
+                    children: children!,
+                  ),
+                ),
         ),
         if (bottom != null)
           Container(
@@ -400,32 +427,6 @@ class VoiceButton extends StatelessWidget {
   }
 }
 
-class StepBar extends StatelessWidget {
-  const StepBar({super.key, required this.step, this.total = 4});
-
-  final int step;
-  final int total;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      spacing: 4,
-      children: [
-        for (var i = 1; i <= total; i++)
-          Expanded(
-            child: Container(
-              height: 4,
-              decoration: BoxDecoration(
-                color: i <= step ? context.accent : kBorder,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
 class MapPlaceholder extends StatelessWidget {
   const MapPlaceholder({super.key});
 
@@ -565,11 +566,14 @@ class InfoRow extends StatelessWidget {
             Flexible(child: Text(label, style: const TextStyle(fontSize: 15))),
             const SizedBox(width: 8),
             if (value != null)
-              Text(
-                value!,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
+              Flexible(
+                child: Text(
+                  value!,
+                  textAlign: TextAlign.end,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
             ?trailing,
@@ -686,9 +690,9 @@ void showHelpDialog(BuildContext context) {
       content: const Text(
         '• Tap 🔊 on any screen to hear it read aloud.\n'
         '• Tap big pictures to choose. Typing is rarely needed.\n'
-        '• Workers: find a job, press APPLY, and check in when you reach.\n'
-        '• Businesses: post a job, hire applicants, mark attendance and pay.\n'
-        '• Payment problem? Use the red REPORT button.',
+        '• Workers: pick your skills, set your daily rate and turn on AVAILABLE FOR WORK.\n'
+        '• Businesses: choose a work type, find workers near you and subscribe to call them.\n'
+        '• Phone numbers are only shown to subscribed businesses, and only if the worker allows it.',
         style: TextStyle(fontSize: 16, height: 1.5),
       ),
       actions: [
@@ -731,29 +735,5 @@ void showLanguageSheet(BuildContext context) {
         ),
       );
     },
-  );
-}
-
-void showAlertsSheet(BuildContext context) {
-  showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    builder: (ctx) => ListenableBuilder(
-      listenable: ctx.app,
-      builder: (ctx, _) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-          child: SwitchListTile(
-            value: ctx.app.alertsOn,
-            onChanged: ctx.app.setAlerts,
-            title: const Text(
-              '🔔 Job alerts',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
-            ),
-            subtitle: const Text('Get a notification for new work near you'),
-          ),
-        ),
-      ),
-    ),
   );
 }

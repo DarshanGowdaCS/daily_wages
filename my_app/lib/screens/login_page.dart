@@ -4,12 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import '../app_state.dart';
 import '../location_gate.dart';
 import '../models.dart';
+import '../otp_widgets.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'business/business_shell.dart';
-import 'delete_account_page.dart';
-import 'role_page.dart';
-import 'skills_page.dart';
+import 'session.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -71,33 +69,15 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> _continue() async {
-    if (!await ensureLocationOn(context) || !mounted) return;
+    // Businesses are asked for their area later, only when they look for
+    // workers.
+    if (context.app.role != UserRole.business &&
+        (!await ensureLocationOn(context) || !mounted)) {
+      return;
+    }
     final app = context.app;
     app.signIn('+91 ${_phone.text}');
-    if (app.deletionPending) {
-      final keep = await confirm(
-        context,
-        title: 'Cancel account deletion?',
-        message:
-            'This account is scheduled for deletion on '
-            '${formatDeadline(app.deletionScheduledAt!)}. '
-            'Keep your account?',
-        yes: 'CANCEL DELETION',
-      );
-      if (!mounted) return;
-      if (!keep) {
-        app.signOut();
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute<void>(builder: (_) => const RolePage()),
-          (route) => false,
-        );
-        return;
-      }
-      app.cancelDeletion();
-    }
-    final Widget next = app.role == UserRole.business
-        ? const BusinessShell()
-        : const SkillsPage();
+    final Widget next = screenAfterLogin(app);
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(builder: (_) => next),
       (route) => false,
@@ -156,7 +136,7 @@ class _LoginPageState extends State<LoginPage> {
           if (_otpSent) ...[
             const SizedBox(height: 4),
             SmallText(context.tr('enter_code'), center: true),
-            _OtpBoxes(controller: _otp, focusNode: _otpFocus, enabled: true),
+            OtpBoxes(controller: _otp, focusNode: _otpFocus, enabled: true),
             if (_otpNote.isNotEmpty) SmallText(_otpNote, center: true),
             GestureDetector(
               onTap: _voiceOtp,
@@ -177,72 +157,6 @@ class _LoginPageState extends State<LoginPage> {
           ],
         ],
       ),
-    );
-  }
-}
-
-class _OtpBoxes extends StatelessWidget {
-  const _OtpBoxes({
-    required this.controller,
-    required this.focusNode,
-    required this.enabled,
-  });
-
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    final digits = controller.text;
-    return Stack(
-      children: [
-        Row(
-          spacing: 8,
-          children: [
-            for (var i = 0; i < 4; i++)
-              Expanded(
-                child: Container(
-                  height: 60,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: enabled && i == digits.length
-                          ? context.accent
-                          : const Color(0xFFD1D5DB),
-                      width: 2,
-                    ),
-                  ),
-                  child: Text(
-                    i < digits.length ? digits[i] : '_',
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        Positioned.fill(
-          child: Opacity(
-            opacity: 0,
-            child: TextField(
-              key: const Key('otp_field'),
-              controller: controller,
-              focusNode: focusNode,
-              enabled: enabled,
-              keyboardType: TextInputType.number,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(4),
-              ],
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

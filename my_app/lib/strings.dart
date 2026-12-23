@@ -1,8 +1,142 @@
 import 'models.dart';
+import 'strings_account.dart';
+import 'strings_find.dart';
+import 'strings_location.dart';
+import 'strings_request.dart';
+import 'strings_subscription.dart';
+
+Map<AppLanguage, String> _t(
+  String en,
+  String hi,
+  String ta,
+  String te,
+  String kn,
+  String mr,
+  String bn,
+  String gu,
+) => {
+  AppLanguage.english: en,
+  AppLanguage.hindi: hi,
+  AppLanguage.tamil: ta,
+  AppLanguage.telugu: te,
+  AppLanguage.kannada: kn,
+  AppLanguage.marathi: mr,
+  AppLanguage.bengali: bn,
+  AppLanguage.gujarati: gu,
+};
 
 /// Translations for the main labels. Missing languages fall back to English.
-const Map<String, Map<AppLanguage, String>> _strings = {
-  'next': {AppLanguage.english: 'NEXT', AppLanguage.hindi: 'आगे'},
+final Map<String, Map<AppLanguage, String>> _strings = {
+  'available_for_work': _t(
+    'Available for Work',
+    'काम के लिए उपलब्ध',
+    'வேலைக்குக் கிடைக்கிறேன்',
+    'పనికి అందుబాటులో ఉన్నాను',
+    'ಕೆಲಸಕ್ಕೆ ಲಭ್ಯ',
+    'कामासाठी उपलब्ध',
+    'কাজের জন্য উপলব্ধ',
+    'કામ માટે ઉપલબ્ધ',
+  ),
+  'available': _t(
+    'Available',
+    'उपलब्ध',
+    'கிடைக்கிறேன்',
+    'అందుబాటులో ఉన్నాను',
+    'ಲಭ್ಯ',
+    'उपलब्ध',
+    'উপলব্ধ',
+    'ઉપલબ્ધ',
+  ),
+  'not_available': _t(
+    'Not Available',
+    'उपलब्ध नहीं',
+    'கிடைக்கவில்லை',
+    'అందుబాటులో లేను',
+    'ಲಭ್ಯವಿಲ್ಲ',
+    'उपलब्ध नाही',
+    'উপলব্ধ নয়',
+    'ઉપલબ્ધ નથી',
+  ),
+  'availability_failed': _t(
+    'Could not update. Check your internet and try again.',
+    'अपडेट नहीं हो सका। इंटरनेट जांचें और फिर कोशिश करें।',
+    'புதுப்பிக்க முடியவில்லை. இணையத்தைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.',
+    'అప్‌డేట్ కాలేదు. ఇంటర్నెట్ చూసి మళ్లీ ప్రయత్నించండి.',
+    'ಅಪ್‌ಡೇಟ್ ಆಗಲಿಲ್ಲ. ಇಂಟರ್ನೆಟ್ ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+    'अपडेट झाले नाही. इंटरनेट तपासा आणि पुन्हा प्रयत्न करा.',
+    'আপডেট করা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।',
+    'અપડેટ થઈ શક્યું નથી. ઇન્ટરનેટ તપાસો અને ફરી પ્રયાસ કરો.',
+  ),
+  'retry': _t(
+    'Retry',
+    'फिर से',
+    'மீண்டும்',
+    'మళ్లీ',
+    'ಮತ್ತೆ',
+    'पुन्हा',
+    'আবার',
+    'ફરી',
+  ),
+  'add_skills': _t(
+    'Add skills',
+    'हुनर जोड़ें',
+    'திறன்களைச் சேர்',
+    'నైపుణ్యాలు జోడించండి',
+    'ಕೌಶಲ್ಯ ಸೇರಿಸಿ',
+    'कौशल्ये जोडा',
+    'দক্ষতা যোগ করুন',
+    'કૌશલ્ય ઉમેરો',
+  ),
+  'no_skills_yet': _t(
+    'Tap + to add your skills',
+    '+ दबाकर अपने हुनर जोड़ें',
+    '+ தொட்டு உங்கள் திறன்களைச் சேர்க்கவும்',
+    '+ నొక్కి మీ నైపుణ్యాలను జోడించండి',
+    '+ ಒತ್ತಿ ನಿಮ್ಮ ಕೌಶಲ್ಯ ಸೇರಿಸಿ',
+    '+ दाबून तुमची कौशल्ये जोडा',
+    '+ চেপে আপনার দক্ষতা যোগ করুন',
+    '+ દબાવીને તમારા કૌશલ્ય ઉમેરો',
+  ),
+  'select_skills': _t(
+    'Select Your Skills',
+    'अपने हुनर चुनें',
+    'உங்கள் திறன்களைத் தேர்ந்தெடுக்கவும்',
+    'మీ నైపుణ్యాలను ఎంచుకోండి',
+    'ನಿಮ್ಮ ಕೌಶಲ್ಯಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ',
+    'तुमची कौशल्ये निवडा',
+    'আপনার দক্ষতা বাছুন',
+    'તમારા કૌશલ્ય પસંદ કરો',
+  ),
+  'save_skills': _t(
+    'Save Skills',
+    'हुनर सेव करें',
+    'திறன்களைச் சேமி',
+    'నైపుణ్యాలను సేవ్ చేయండి',
+    'ಕೌಶಲ್ಯ ಉಳಿಸಿ',
+    'कौशल्ये सेव्ह करा',
+    'দক্ষতা সংরক্ষণ করুন',
+    'કૌશલ્ય સાચવો',
+  ),
+  'select_one_skill': _t(
+    'Select at least one skill',
+    'कम से कम एक हुनर चुनें',
+    'குறைந்தது ஒரு திறனைத் தேர்ந்தெடுக்கவும்',
+    'కనీసం ఒక నైపుణ్యాన్ని ఎంచుకోండి',
+    'ಕನಿಷ್ಠ ಒಂದು ಕೌಶಲ್ಯ ಆಯ್ಕೆಮಾಡಿ',
+    'किमान एक कौशल्य निवडा',
+    'অন্তত একটি দক্ষতা বাছুন',
+    'ઓછામાં ઓછું એક કૌશલ્ય પસંદ કરો',
+  ),
+  'save_failed': _t(
+    'Could not save. Try again.',
+    'सेव नहीं हो सका। फिर कोशिश करें।',
+    'சேமிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.',
+    'సేవ్ కాలేదు. మళ్లీ ప్రయత్నించండి.',
+    'ಉಳಿಸಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+    'सेव्ह झाले नाही. पुन्हा प्रयत्न करा.',
+    'সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।',
+    'સાચવી શકાયું નથી. ફરી પ્રયાસ કરો.',
+  ),
   'continue': {AppLanguage.english: 'CONTINUE', AppLanguage.hindi: 'जारी रखें'},
   'send_otp': {AppLanguage.english: 'SEND OTP', AppLanguage.hindi: 'OTP भेजें'},
   'your_mobile': {
@@ -13,59 +147,33 @@ const Map<String, Map<AppLanguage, String>> _strings = {
     AppLanguage.english: 'Enter 4-digit code',
     AppLanguage.hindi: '4 अंकों का कोड डालें',
   },
-  'what_work': {
-    AppLanguage.english: 'What work do you do?',
-    AppLanguage.hindi: 'आप कौन सा काम करते हैं?',
-  },
-  'tap_skills': {
-    AppLanguage.english: 'Tap all that you can do (or press 🎤 and speak)',
-    AppLanguage.hindi: 'जो काम आप कर सकते हैं उन्हें छुएं',
-  },
-  'namaste': {AppLanguage.english: 'Namaste', AppLanguage.hindi: 'नमस्ते'},
-  'available_today': {
-    AppLanguage.english: 'I am available today',
-    AppLanguage.hindi: 'मैं आज उपलब्ध हूँ',
-  },
-  'owners_see': {
-    AppLanguage.english: 'Business owners can see you',
-    AppLanguage.hindi: 'मालिक आपको देख सकते हैं',
-  },
-  'find_work': {
-    AppLanguage.english: 'FIND WORK NEAR ME',
-    AppLanguage.hindi: 'पास में काम खोजें',
-  },
-  'my_jobs': {AppLanguage.english: 'My Jobs', AppLanguage.hindi: 'मेरे काम'},
-  'my_money': {AppLanguage.english: 'My Money', AppLanguage.hindi: 'मेरी कमाई'},
-  'my_rating': {
-    AppLanguage.english: 'My Rating',
-    AppLanguage.hindi: 'मेरी रेटिंग',
-  },
   'help': {AppLanguage.english: 'Help', AppLanguage.hindi: 'मदद'},
   'home': {AppLanguage.english: 'Home', AppLanguage.hindi: 'होम'},
-  'jobs': {AppLanguage.english: 'Jobs', AppLanguage.hindi: 'काम'},
-  'me': {AppLanguage.english: 'Me', AppLanguage.hindi: 'मैं'},
-  'workers': {AppLanguage.english: 'Workers', AppLanguage.hindi: 'मज़दूर'},
   'profile': {AppLanguage.english: 'Profile', AppLanguage.hindi: 'प्रोफ़ाइल'},
-  'apply': {AppLanguage.english: 'APPLY', AppLanguage.hindi: 'आवेदन करें'},
-  'jobs_near': {
-    AppLanguage.english: 'Jobs Near You',
-    AppLanguage.hindi: 'आपके पास काम',
-  },
-  'post_job': {
-    AppLanguage.english: 'POST NEW JOB',
-    AppLanguage.hindi: 'नया काम डालें',
-  },
   'find_workers': {
-    AppLanguage.english: 'FIND WORKERS NEAR ME',
-    AppLanguage.hindi: 'पास में मज़दूर खोजें',
+    AppLanguage.english: 'Find Workers',
+    AppLanguage.hindi: 'मज़दूर खोजें',
+  },
+  'subscription': {
+    AppLanguage.english: 'Subscription',
+    AppLanguage.hindi: 'सदस्यता',
+  },
+  'my_skills': {
+    AppLanguage.english: 'My Skills',
+    AppLanguage.hindi: 'मेरे हुनर',
   },
   'language': {AppLanguage.english: 'Language', AppLanguage.hindi: 'भाषा'},
-  'alerts': {AppLanguage.english: 'Alerts', AppLanguage.hindi: 'अलर्ट'},
   'logout': {AppLanguage.english: 'LOG OUT', AppLanguage.hindi: 'लॉग आउट'},
 };
 
 String translate(AppLanguage language, String key) {
-  final entry = _strings[key];
+  final entry =
+      _strings[key] ??
+      accountStrings[key] ??
+      findStrings[key] ??
+      requestStrings[key] ??
+      subscriptionStrings[key] ??
+      locationStrings[key];
   if (entry == null) return key;
   return entry[language] ?? entry[AppLanguage.english] ?? key;
 }

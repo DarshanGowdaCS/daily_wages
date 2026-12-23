@@ -3,11 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../app_state.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
-import '../delete_account_page.dart';
+import '../account/delete_account_screen.dart';
 import '../session.dart';
+import 'subscription_page.dart';
 
 class BusinessProfilePage extends StatelessWidget {
-  const BusinessProfilePage({super.key});
+  const BusinessProfilePage({super.key, required this.onSwitchTab});
+
+  final ValueChanged<int> onSwitchTab;
 
   Future<void> _editName(BuildContext context) async {
     final app = context.app;
@@ -60,16 +63,11 @@ class BusinessProfilePage extends StatelessWidget {
               const SmallText('Tap to edit name'),
             ],
           ),
-          AppCard(
-            children: [
-              InfoRow(label: '📢 Jobs posted', value: '${app.jobsPostedTotal}'),
-              InfoRow(
-                label: '👷 Workers hired',
-                value: '${app.workersHiredTotal}',
-              ),
-              const InfoRow(label: '💵 On-time payment', value: '98%'),
-            ],
+          const Text(
+            '🔓 My Subscription',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
           ),
+          SubscriptionSummaryCard(onAction: () => onSwitchTab(1)),
           AppCard(
             children: [
               InfoRow(label: '📍 Address', value: app.businessAddress),

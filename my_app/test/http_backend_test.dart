@@ -1,0 +1,301 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:my_app/account_api.dart';
+import 'package:my_app/contact_access.dart';
+import 'package:my_app/http_backend.dart';
+import 'package:my_app/models.dart';
+import 'package:my_app/subscription_api.dart';
+import 'package:my_app/worker_directory.dart';
+
+void main() {
+  late HttpServer server;
+  late BackendClient client;
+  final requests =
+      <({String method, String path, Object? body, String? auth})>[];
+  var status = 200;
+  Object? reply;
+
+  setUp(() async {
+    requests.clear();
+    status = 200;
+    reply = null;
+    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((req) async {
+      final text = await utf8.decoder.bind(req).join();
+      requests.add((
+        method: req.method,
+        path: req.uri.path,
+        body: text.isEmpty ? null : jsonDecode(text),
+        auth: req.headers.value(HttpHeaders.authorizationHeader),
+      ));
+      req.response.statusCode = status;
+      if (reply != null) req.response.write(jsonEncode(reply));
+      await req.response.close();
+    });
+    client = BackendClient(
+      baseUrl: 'http://127.0.0.1:${server.port}',
+      bearerToken: () async => 'tok',
+    );
+  });
+
+  tearDown(() => server.close(force: true));
+
+  WorkerQuery query() => WorkerQuery(
+    area: SearchArea.near(12.9716, 77.5946),
+    skills: [Skill.electrician, Skill.plumber],
+    radiusKm: 10,
+  );
+
+  group('HttpWorkerDirectory', () {
+    test('sends the documented search request', () async {
+      reply = {'workers': <Object>[]};
+      await HttpWorkerDirectory(client).searchWorkers(query(), cursor: 'c1');
+
+      final r = requests.single;
+      expect(r.method, 'POST');
+      expect(r.path, '/workers/search');
+      expect(r.auth, 'Bearer tok');
+      final body = r.body! as Map;
+      expect(body['skillIds'], ['electrician', 'plumber']);
+      expect(body['latitude'], 12.97);
+      expect(body['longitude'], 77.59);
+      expect(body['radiusKm'], 10);
+      expect(body['availableOnly'], true);
+      expect(body['matchMode'], 'ANY');
+      expect(body['cursor'], 'c1');
+    });
+
+    test('parses workers and skips unusable entries', () async {
+      reply = {
+        'workers': [
+          {
+            'id': 7,
+            'name': 'Ramesh',
+            'skillIds': ['plumber', 'unknown', 'electrician'],
+            'distanceKm': 2,
+            'avatarUrl': 'https://cdn.example.com/a.jpg',
+            'approximatePosition': {'latitude': 12.97, 'longitude': 77.59},
+          },
+          {'id': 'bad'},
+          {
+            'id': 8,
+            'name': 'NoSkills',
+            'skillIds': ['unknown'],
+            'distanceKm': 1,
+          },
+          {
+            'id': 9,
+            'name': 'Insecure',
+            'skillIds': ['mason'],
+            'distanceKm': 1.5,
+            'avatarUrl': 'http://cdn.example.com/a.jpg',
+          },
+        ],
+        'nextCursor': 'next',
+      };
+      final page = await HttpWorkerDirectory(client).searchWorkers(query());
+
+      expect(page.nextCursor, 'next');
+      expect(page.workers.map((w) => w.id), [7, 9]);
+      final w = page.workers.first;
+      expect(w.skill, Skill.plumber);
+      expect(w.otherSkills, [Skill.electrician]);
+      expect(w.distanceKm, 2.0);
+      expect(w.approximatePosition, (latitude: 12.97, longitude: 77.59));
+      expect(page.workers.last.avatarUrl, isNull);
+    });
+
+    test('maps status codes to account errors', () async {
+      final expected = {
+        401: AccountError.sessionExpired,
+        429: AccountError.rateLimited,
+        503: AccountError.unavailable,
+        400: AccountError.failed,
+      };
+      for (final entry in expected.entries) {
+        status = entry.key;
+        await expectLater(
+          HttpWorkerDirectory(client).searchWorkers(query()),
+          throwsA(
+            isA<AccountApiException>().having(
+              (e) => e.error,
+              'error',
+              entry.value,
+            ),
+          ),
+        );
+      }
+    });
+
+    test('a malformed body is a failure, not a crash', () async {
+      reply = {'workers': 'nope'};
+      await expectLater(
+        HttpWorkerDirectory(client).searchWorkers(query()),
+        throwsA(isA<AccountApiException>()),
+      );
+    });
+
+    test('an unreachable server is a network error', () async {
+      await server.close(force: true);
+      await expectLater(
+        HttpWorkerDirectory(client).searchWorkers(query()),
+        throwsA(
+          isA<AccountApiException>().having(
+            (e) => e.error,
+            'error',
+            AccountError.network,
+          ),
+        ),
+      );
+    });
+
+    test('fetchSkills keeps only known skills', () async {
+      reply = {
+        'skillIds': ['mason', 'astronaut'],
+      };
+      expect(await HttpWorkerDirectory(client).fetchSkills(), [Skill.mason]);
+    });
+  });
+
+  group('HttpContactAccessService', () {
+    test('returns the number only on 200', () async {
+      reply = {'phoneNumber': '+919000000001'};
+      final result = await HttpContactAccessService(client).requestContact(3);
+      expect(requests.single.path, '/workers/3/contact');
+      expect(result.status, ContactAccessStatus.granted);
+      expect(result.phoneNumber, '+919000000001');
+    });
+
+    test('maps 402, 403 and 404', () async {
+      final service = HttpContactAccessService(client);
+      final expected = {
+        402: ContactAccessStatus.subscriptionRequired,
+        403: ContactAccessStatus.workerNotSharing,
+        404: ContactAccessStatus.notFound,
+      };
+      for (final entry in expected.entries) {
+        status = entry.key;
+        final result = await service.requestContact(3);
+        expect(result.status, entry.value);
+        expect(result.phoneNumber, isNull);
+      }
+    });
+
+    test('402 with limit_reached is a different outcome', () async {
+      status = 402;
+      reply = {'error': 'limit_reached'};
+      final result = await HttpContactAccessService(client).requestContact(3);
+      expect(result.status, ContactAccessStatus.limitReached);
+      expect(result.phoneNumber, isNull);
+    });
+
+    test('a 200 without a number is a failure', () async {
+      reply = {};
+      await expectLater(
+        HttpContactAccessService(client).requestContact(3),
+        throwsA(isA<AccountApiException>()),
+      );
+    });
+  });
+
+  group('HttpSubscriptionApi', () {
+    test('reads the status', () async {
+      reply = {
+        'state': 'active',
+        'planName': 'Monthly',
+        'expiresAt': '2026-02-01T10:00:00.000Z',
+        'contactsRemaining': 7,
+      };
+      final info = await HttpSubscriptionApi(client).status();
+      expect(requests.single.path, '/subscription');
+      expect(info.state, SubscriptionState.active);
+      expect(info.planName, 'Monthly');
+      expect(info.contactsRemaining, 7);
+      expect(info.expiresAt, DateTime.utc(2026, 2, 1, 10));
+    });
+
+    test('an unknown state is never treated as active', () async {
+      reply = {'state': 'vip'};
+      final info = await HttpSubscriptionApi(client).status();
+      expect(info.isActive, isFalse);
+    });
+
+    test('plans come from the server and bad entries are skipped', () async {
+      reply = {
+        'plans': [
+          {
+            'id': 'm',
+            'name': 'Monthly',
+            'priceInr': 199,
+            'durationDays': 30,
+            'benefits': ['Call workers', 7],
+            'contactLimit': 20,
+            'recommended': true,
+          },
+          {'id': 'bad', 'name': 'No price', 'durationDays': 30},
+          'junk',
+        ],
+      };
+      final plans = await HttpSubscriptionApi(client).plans();
+      expect(requests.single.path, '/subscription/plans');
+      expect(plans.map((p) => p.id), ['m']);
+      expect(plans.single.benefits, ['Call workers']);
+      expect(plans.single.contactLimit, 20);
+      expect(plans.single.recommended, isTrue);
+    });
+
+    test('starting a purchase sends the plan and an idempotency key', () async {
+      reply = {'orderId': 'o1', 'checkoutUrl': 'https://pay.example.com/o1'};
+      final order = await HttpSubscriptionApi(client)
+          .startPurchase('m', idempotencyKey: 'key-12345678');
+      final r = requests.single;
+      expect(r.method, 'POST');
+      expect(r.path, '/subscription/purchases');
+      expect((r.body! as Map)['planId'], 'm');
+      expect(order.id, 'o1');
+      expect(order.checkoutUrl, Uri.parse('https://pay.example.com/o1'));
+    });
+
+    test('an unencrypted checkout page is refused', () async {
+      reply = {'orderId': 'o1', 'checkoutUrl': 'http://pay.example.com/o1'};
+      await expectLater(
+        HttpSubscriptionApi(client)
+            .startPurchase('m', idempotencyKey: 'key-12345678'),
+        throwsA(isA<AccountApiException>()),
+      );
+    });
+
+    test('reads the payment status', () async {
+      reply = {'status': 'paid'};
+      expect(
+        await HttpSubscriptionApi(client).purchaseStatus('o 1'),
+        PaymentStatus.paid,
+      );
+      expect(requests.single.path, '/subscription/purchases/o%201');
+      reply = {'status': 'something new'};
+      expect(
+        await HttpSubscriptionApi(client).purchaseStatus('o1'),
+        PaymentStatus.pending,
+      );
+    });
+  });
+
+  test('plain http is refused except for localhost', () {
+    expect(
+      () => BackendClient(
+        baseUrl: 'http://api.example.com',
+        bearerToken: () async => null,
+      ),
+      throwsArgumentError,
+    );
+    expect(
+      BackendClient(
+        baseUrl: 'https://api.example.com',
+        bearerToken: () async => null,
+      ).baseUri.scheme,
+      'https',
+    );
+  });
+}

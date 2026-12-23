@@ -3,7 +3,7 @@
   "workspaceId": "99f64cb064339d15",
   "workspaceName": "Own_app",
   "enabled": true,
-  "updatedAt": "2026-12-16T15:48:03.596Z",
+  "updatedAt": "2026-12-23T15:52:59.235Z",
   "detectedStack": {
     "languages": [
       "Kotlin"
@@ -28,7 +28,17 @@
     "architectureRules": [],
     "codingConventions": [],
     "sensitiveFiles": [],
-    "forbiddenActions": [],
+    "forbiddenActions": [
+      {
+        "id": "2584a37e67ec669e",
+        "text": "Never log or commit values for env names: PAYMENT_WEBHOOK_SECRET.",
+        "kind": "constraint",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "lastVerifiedAt": "2026-12-23T15:52:59.235Z"
+      }
+    ],
     "allowedCommands": [],
     "businessRules": [],
     "integrationRules": [],
@@ -70,7 +80,7 @@
           "appliesTo": [
             "my_app/android"
           ],
-          "lastVerifiedAt": "2026-12-16T15:48:03.596Z"
+          "lastVerifiedAt": "2026-12-23T15:52:59.235Z"
         },
         {
           "id": "my_app/android:command:./gradlew build / ./gradlew test / ./gra",
@@ -85,7 +95,7 @@
           "appliesTo": [
             "my_app/android"
           ],
-          "lastVerifiedAt": "2026-12-16T15:48:03.596Z"
+          "lastVerifiedAt": "2026-12-23T15:52:59.235Z"
         }
       ]
     }

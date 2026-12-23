@@ -13,6 +13,14 @@ const kMuted = Color(0xFF666666);
 const kGrey = Color(0xFFB0B0B0);
 const kBorder = Color(0xFFE0DFDC);
 
+// 8-point spacing scale and shared corner radii.
+const kSpaceS = 8.0;
+const kSpaceM = 16.0;
+const kSpaceL = 24.0;
+const kSpaceXL = 32.0;
+const kRadiusM = 16.0;
+const kRadiusL = 24.0;
+
 const kLightOverlay = SystemUiOverlayStyle(
   statusBarColor: Colors.transparent,
   statusBarIconBrightness: Brightness.dark,

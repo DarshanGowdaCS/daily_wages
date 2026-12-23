@@ -1,0 +1,86 @@
+import 'models.dart';
+
+Map<AppLanguage, String> _l(
+  String en,
+  String hi,
+  String kn,
+  String ta,
+  String te,
+  String mr,
+  String bn,
+  String gu,
+) => {
+  AppLanguage.english: en,
+  AppLanguage.hindi: hi,
+  AppLanguage.kannada: kn,
+  AppLanguage.tamil: ta,
+  AppLanguage.telugu: te,
+  AppLanguage.marathi: mr,
+  AppLanguage.bengali: bn,
+  AppLanguage.gujarati: gu,
+};
+
+/// Text for the location activation sheet in all eight languages; have
+/// native speakers review before release.
+final Map<String, Map<AppLanguage, String>> locationStrings = {
+  'loc_turn_on': _l(
+    'Turn On Location',
+    'लोकेशन चालू करें',
+    'ಸ್ಥಳವನ್ನು ಆನ್ ಮಾಡಿ',
+    'இருப்பிடத்தை இயக்கு',
+    'లొకేషన్ ఆన్ చేయండి',
+    'स्थान चालू करा',
+    'লোকেশন চালু করুন',
+    'લોકેશન ચાલુ કરો',
+  ),
+  'loc_turn_on_desc': _l(
+    'Enable location to find workers near you.',
+    'अपने पास के कामगार खोजने के लिए लोकेशन चालू करें।',
+    'ನಿಮ್ಮ ಹತ್ತಿರದ ಕೆಲಸಗಾರರನ್ನು ಹುಡುಕಲು ಸ್ಥಳವನ್ನು ಆನ್ ಮಾಡಿ.',
+    'அருகிலுள்ள பணியாளர்களைக் கண்டறிய இருப்பிடத்தை இயக்கவும்.',
+    'మీ దగ్గర ఉన్న కార్మికులను వెతకడానికి లొకేషన్ ఆన్ చేయండి.',
+    'जवळचे कामगार शोधण्यासाठी स्थान चालू करा.',
+    'কাছের কর্মী খুঁজতে লোকেশন চালু করুন।',
+    'નજીકના કામદારો શોધવા માટે લોકેશન ચાલુ કરો.',
+  ),
+  'loc_allow_title': _l(
+    'Allow Location Access',
+    'लोकेशन की अनुमति दें',
+    'ಸ್ಥಳದ ಅನುಮತಿ ನೀಡಿ',
+    'இட அனுமதியை வழங்கு',
+    'లొకేషన్ అనుమతి ఇవ్వండి',
+    'स्थानाची परवानगी द्या',
+    'লোকেশনের অনুমতি দিন',
+    'લોકેશનની પરવાનગી આપો',
+  ),
+  'loc_allow': _l(
+    'Allow Location',
+    'अनुमति दें',
+    'ಅನುಮತಿ ನೀಡಿ',
+    'அனுமதி',
+    'అనుమతించండి',
+    'परवानगी द्या',
+    'অনুমতি দিন',
+    'પરવાનગી આપો',
+  ),
+  'loc_open_app_settings': _l(
+    'Open App Settings',
+    'ऐप सेटिंग खोलें',
+    'ಆ್ಯಪ್ ಸೆಟ್ಟಿಂಗ್ಸ್ ತೆರೆಯಿರಿ',
+    'ஆப் அமைப்புகளைத் திற',
+    'యాప్ సెట్టింగ్స్ తెరవండి',
+    'अ‍ॅप सेटिंग्ज उघडा',
+    'অ্যাপ সেটিংস খুলুন',
+    'એપ સેટિંગ્સ ખોલો',
+  ),
+  'loc_failed_title': _l(
+    'Location Not Found',
+    'लोकेशन नहीं मिली',
+    'ಸ್ಥಳ ಸಿಗಲಿಲ್ಲ',
+    'இடம் கிடைக்கவில்லை',
+    'స్థానం దొరకలేదు',
+    'स्थान सापडले नाही',
+    'অবস্থান পাওয়া যায়নি',
+    'સ્થાન મળ્યું નથી',
+  ),
+};

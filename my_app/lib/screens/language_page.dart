@@ -3,22 +3,25 @@ import 'package:material_ui/material_ui.dart';
 import '../app_state.dart';
 import '../models.dart';
 import '../widgets.dart';
-import 'role_page.dart';
+import 'session.dart';
 
+/// Shown once after the first login. Tapping a language saves it and opens home.
 class LanguagePage extends StatelessWidget {
   const LanguagePage({super.key});
 
+  void _choose(BuildContext context, AppLanguage language) {
+    final app = context.app..setLanguage(language);
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => homeFor(app.role)),
+      (route) => false,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final app = context.app;
     return Scaffold(
       appBar: topBar(context, '🌐 Choose Language / भाषा चुनें'),
       body: ScreenBody(
-        bottom: BigButton(
-          label: '${context.tr('next')} ➜',
-          onPressed: () => Navigator.of(context)
-              .push(MaterialPageRoute<void>(builder: (_) => const RolePage())),
-        ),
         children: [
           const VoiceButton(),
           const SmallText('Tap to hear in your language', center: true),
@@ -30,8 +33,7 @@ class LanguagePage extends StatelessWidget {
                   emoji: '',
                   label: l.native,
                   sub: l.latin.isEmpty ? ' ' : l.latin,
-                  selected: app.language == l,
-                  onTap: () => app.setLanguage(l),
+                  onTap: () => _choose(context, l),
                   verticalPadding: 18,
                   labelSize: 17,
                 ),

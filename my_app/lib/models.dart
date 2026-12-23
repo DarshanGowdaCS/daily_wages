@@ -17,50 +17,234 @@ enum AppLanguage {
 
 enum UserRole { worker, business }
 
+/// Enum names are persisted, so never rename a value.
 enum Skill {
-  mason('🧱', 'Mason', 'राजमिस्त्री'),
-  carpenter('🔨', 'Carpenter', 'बढ़ई'),
-  painter('🎨', 'Painter', 'पेंटर'),
-  helper('🏗️', 'Helper', 'मज़दूर'),
-  electrician('⚡', 'Electrician', 'इलेक्ट्रीशियन'),
-  plumber('🚰', 'Plumber', 'प्लंबर'),
-  farm('🌾', 'Farm', 'खेती'),
-  loading('🚚', 'Loading', 'लोडिंग'),
-  cleaning('🧹', 'Cleaning', 'सफ़ाई'),
-  other('➕', 'Other', 'अन्य');
+  electrician(
+    '⚡',
+    Icons.electrical_services,
+    'Electrician',
+    'इलेक्ट्रीशियन',
+    'எலக்ட்ரீஷியன்',
+    'ఎలక్ట్రీషియన్',
+    'ಎಲೆಕ್ಟ್ರಿಷಿಯನ್',
+    'इलेक्ट्रिशियन',
+    'ইলেকট্রিশিয়ান',
+    'ઇલેક્ટ્રિશિયન',
+  ),
+  plumber(
+    '🚰',
+    Icons.plumbing,
+    'Plumber',
+    'प्लंबर',
+    'பிளம்பர்',
+    'ప్లంబర్',
+    'ಪ್ಲಂಬರ್',
+    'प्लंबर',
+    'প্লাম্বার',
+    'પ્લમ્બર',
+  ),
+  painter(
+    '🎨',
+    Icons.format_paint,
+    'Painter',
+    'पेंटर',
+    'பெயிண்டர்',
+    'పెయింటర్',
+    'ಪೇಂಟರ್',
+    'पेंटर',
+    'পেইন্টার',
+    'પેઇન્ટર',
+  ),
+  carpenter(
+    '🔨',
+    Icons.carpenter,
+    'Carpenter',
+    'बढ़ई',
+    'தச்சர்',
+    'వడ్రంగి',
+    'ಬಡಗಿ',
+    'सुतार',
+    'কাঠমিস্ত্রি',
+    'સુથાર',
+  ),
+  mason(
+    '🧱',
+    Icons.foundation,
+    'Mason',
+    'राजमिस्त्री',
+    'கொத்தனார்',
+    'తాపీ మేస్త్రీ',
+    'ಗಾರೆ ಕೆಲಸಗಾರ',
+    'गवंडी',
+    'রাজমিস্ত্রি',
+    'કડિયો',
+  ),
+  constructionWorker(
+    '👷',
+    Icons.engineering,
+    'Construction Worker',
+    'निर्माण मज़दूर',
+    'கட்டுமானத் தொழிலாளி',
+    'నిర్మాణ కార్మికుడు',
+    'ಕಟ್ಟಡ ಕಾರ್ಮಿಕ',
+    'बांधकाम कामगार',
+    'নির্মাণ শ্রমিক',
+    'બાંધકામ કામદાર',
+  ),
+  welder(
+    '🔥',
+    Icons.local_fire_department,
+    'Welder',
+    'वेल्डर',
+    'வெல்டர்',
+    'వెల్డర్',
+    'ವೆಲ್ಡರ್',
+    'वेल्डर',
+    'ওয়েল্ডার',
+    'વેલ્ડર',
+  ),
+  driver(
+    '🚗',
+    Icons.directions_car,
+    'Driver',
+    'ड्राइवर',
+    'ஓட்டுநர்',
+    'డ్రైవర్',
+    'ಚಾಲಕ',
+    'चालक',
+    'চালক',
+    'ડ્રાઇવર',
+  ),
+  cleaning(
+    '🧹',
+    Icons.cleaning_services,
+    'Cleaner',
+    'सफ़ाई कर्मी',
+    'துப்புரவாளர்',
+    'శుభ్రపరిచేవారు',
+    'ಸ್ವಚ್ಛತಾ ಕೆಲಸಗಾರ',
+    'सफाई कामगार',
+    'পরিচ্ছন্নতাকর্মী',
+    'સફાઈ કામદાર',
+  ),
+  gardener(
+    '🌳',
+    Icons.yard,
+    'Gardener',
+    'माली',
+    'தோட்டக்காரர்',
+    'తోటమాలి',
+    'ತೋಟಗಾರ',
+    'माळी',
+    'মালি',
+    'માળી',
+  ),
+  helper(
+    '🏗️',
+    Icons.handyman,
+    'Helper',
+    'मज़दूर',
+    'உதவியாளர்',
+    'సహాయకుడు',
+    'ಸಹಾಯಕ',
+    'मदतनीस',
+    'সহকারী',
+    'મદદનીશ',
+  ),
+  loading(
+    '🚚',
+    Icons.local_shipping,
+    'Loader',
+    'लोडर',
+    'சுமை தூக்குபவர்',
+    'లోడర్',
+    'ಲೋಡರ್',
+    'हमाल',
+    'লোডার',
+    'લોડર',
+  ),
+  mechanic(
+    '🔧',
+    Icons.build,
+    'Mechanic',
+    'मैकेनिक',
+    'மெக்கானிக்',
+    'మెకానిక్',
+    'ಮೆಕ್ಯಾನಿಕ್',
+    'मेकॅनिक',
+    'মেকানিক',
+    'મિકેનિક',
+  ),
+  farm(
+    '🌾',
+    Icons.agriculture,
+    'Agricultural Worker',
+    'खेतिहर मज़दूर',
+    'விவசாயத் தொழிலாளி',
+    'వ్యవసాయ కార్మికుడు',
+    'ಕೃಷಿ ಕಾರ್ಮಿಕ',
+    'शेतमजूर',
+    'কৃষি শ্রমিক',
+    'ખેત મજૂર',
+  );
 
-  const Skill(this.emoji, this.en, this.hi);
+  const Skill(
+    this.emoji,
+    this.icon,
+    this.en,
+    this.hi,
+    this.ta,
+    this.te,
+    this.kn,
+    this.mr,
+    this.bn,
+    this.gu,
+  );
+
   final String emoji;
+  final IconData icon;
   final String en;
   final String hi;
+  final String ta;
+  final String te;
+  final String kn;
+  final String mr;
+  final String bn;
+  final String gu;
 
-  String label(AppLanguage language) => language == AppLanguage.hindi ? hi : en;
+  String label(AppLanguage language) => switch (language) {
+    AppLanguage.english => en,
+    AppLanguage.hindi => hi,
+    AppLanguage.tamil => ta,
+    AppLanguage.telugu => te,
+    AppLanguage.kannada => kn,
+    AppLanguage.marathi => mr,
+    AppLanguage.bengali => bn,
+    AppLanguage.gujarati => gu,
+  };
 
+  /// Bundled photo; the UI falls back to [icon] when the file is missing.
+  String get asset => 'assets/skills/$name.jpg';
+
+  /// Every work category, in display order.
   static const workerOptions = [
-    mason,
-    carpenter,
-    painter,
-    helper,
     electrician,
     plumber,
-    farm,
-    loading,
+    painter,
+    carpenter,
+    mason,
+    constructionWorker,
+    welder,
+    driver,
     cleaning,
-  ];
-
-  static const jobOptions = [
-    mason,
-    carpenter,
-    painter,
+    gardener,
     helper,
-    electrician,
-    plumber,
-    farm,
     loading,
-    other,
+    mechanic,
+    farm,
   ];
 
-  // Typical daily wage range in rupees, shown as a hint when posting a job.
+  // Typical daily wage range in rupees, shown as a hint to workers.
   (int, int) get marketRate => switch (this) {
     mason => (750, 900),
     carpenter => (800, 1000),
@@ -71,24 +255,12 @@ enum Skill {
     farm => (400, 600),
     loading => (500, 700),
     cleaning => (400, 550),
-    other => (500, 800),
+    constructionWorker => (600, 800),
+    welder => (800, 1100),
+    driver => (700, 1000),
+    gardener => (450, 650),
+    mechanic => (800, 1100),
   };
-}
-
-enum ApplicationStatus { waiting, accepted, full }
-
-enum ApplicantStatus { pending, hired, rejected }
-
-enum Attendance { expected, reached, absent }
-
-enum Facility {
-  lunch('🍛', 'Lunch'),
-  stay('🏠', 'Stay'),
-  travel('🚌', 'Travel');
-
-  const Facility(this.emoji, this.label);
-  final String emoji;
-  final String label;
 }
 
 const _months = [
@@ -106,25 +278,7 @@ const _months = [
   'Dec',
 ];
 
-DateTime today() => DateUtils.dateOnly(DateTime.now());
-
-DateTime tomorrow() {
-  final t = today();
-  return DateTime(t.year, t.month, t.day + 1);
-}
-
-String dayLabel(DateTime date) {
-  final d = DateUtils.dateOnly(date);
-  if (d == today()) return 'Today';
-  if (d == tomorrow()) return 'Tomorrow';
-  return '${d.day} ${_months[d.month - 1]}';
-}
-
-String formatTime(TimeOfDay t) {
-  final h = t.hourOfPeriod == 0 ? 12 : t.hourOfPeriod;
-  final m = t.minute.toString().padLeft(2, '0');
-  return '$h:$m ${t.period == DayPeriod.am ? 'AM' : 'PM'}';
-}
+String formatDate(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
 
 String formatRupees(int amount) {
   final s = amount.toString();
@@ -140,153 +294,52 @@ String formatRupees(int amount) {
   return '₹${parts.join(',')},$last3';
 }
 
-/// A job visible to workers.
-class Job {
-  const Job({
-    required this.id,
-    required this.skill,
-    required this.business,
-    required this.distanceKm,
-    required this.wage,
-    required this.needed,
-    required this.date,
-    required this.start,
-    required this.end,
-    required this.address,
-    this.rating,
-    this.lunch = false,
-    this.verified = true,
-  });
+// ---- Worker search ----
 
-  final int id;
-  final Skill skill;
-  final String business;
-  final double distanceKm;
-  final double? rating;
-  final int wage;
-  final int needed;
-  final DateTime date;
-  final TimeOfDay start;
-  final TimeOfDay end;
-  final String address;
-  final bool lunch;
-  final bool verified;
-
-  String get title => '${skill.en} needed';
-  String get timeRange => '${formatTime(start)} – ${formatTime(end)}';
-}
-
-class JobApplication {
-  JobApplication(this.job, this.status);
-
-  final Job job;
-  ApplicationStatus status;
-  String? checkedInAt;
-}
-
-/// One line in the worker's earnings list.
-class WorkRecord {
-  WorkRecord({
-    required this.skill,
-    required this.title,
-    required this.when,
-    required this.amount,
-    this.days = 1,
-    this.paid = true,
-  });
-
-  final Skill? skill;
-  final String title;
-  final String when;
-  final int amount;
-  final int days;
-  bool paid;
-  bool reported = false;
-}
-
-class Applicant {
-  Applicant({
-    required this.id,
-    required this.name,
-    required this.rating,
-    required this.jobs,
-    required this.distanceKm,
-    this.verified = true,
-    this.status = ApplicantStatus.pending,
-    this.attendance = Attendance.expected,
-    this.reachedAt,
-  });
-
-  final int id;
-  final String name;
-  final double rating;
-  final int jobs;
-  final double distanceKm;
-  final bool verified;
-  ApplicantStatus status;
-  Attendance attendance;
-  String? reachedAt;
-  bool paid = false;
-  bool reported = false;
-  int? givenRating;
-
-  bool get isNew => jobs < 10;
-  String get shortName {
-    final parts = name.split(' ');
-    return parts.length < 2 ? name : '${parts.first} ${parts.last[0]}.';
-  }
-}
-
-/// A job posted by the business.
-class PostedJob {
-  PostedJob({
-    required this.id,
-    required this.skill,
-    required this.count,
-    required this.pay,
-    required this.date,
-    required this.start,
-    required this.address,
-    this.facilities = const {},
-    this.notes = '',
-    List<Applicant>? applicants,
-  }) : applicants = applicants ?? [];
-
-  final int id;
-  final Skill skill;
-  final int count;
-  final int pay;
-  final DateTime date;
-  final TimeOfDay start;
-  final String address;
-  final Set<Facility> facilities;
-  final String notes;
-  final List<Applicant> applicants;
-
-  bool get isToday => DateUtils.isSameDay(date, DateTime.now());
-  int get hiredCount =>
-      applicants.where((a) => a.status == ApplicantStatus.hired).length;
-  int get appliedCount => applicants.length;
-  String get when => '${dayLabel(date)} ${formatTime(start)}';
-}
-
+/// A worker as seen in business search results: only what the list shows.
+///
+/// Deliberately has no phone number or exact location: contact details only
+/// come from `ContactAccessService`, which checks subscription and consent.
 class AvailableWorker {
   AvailableWorker({
     required this.id,
     required this.name,
     required this.skill,
-    required this.rating,
     required this.distanceKm,
-    required this.rate,
-    this.freeToday = true,
+    this.otherSkills = const [],
+    this.avatarUrl,
+    this.availableToday = true,
+    this.allowContact = true,
+    this.approximatePosition,
   });
 
   final int id;
   final String name;
+
+  /// Coarse (about 1 km) map cell from the server; null shows no marker.
+  final ({double latitude, double longitude})? approximatePosition;
+
+  /// Primary skill.
   final Skill skill;
-  final double rating;
+  final List<Skill> otherSkills;
+
+  /// Approximate distance from the search area, never a precise one.
   final double distanceKm;
-  final int rate;
-  final bool freeToday;
-  bool invited = false;
+  final String? avatarUrl;
+
+  /// True while the worker has "Available for Work" switched on.
+  final bool availableToday;
+
+  /// Worker's consent to share their number with subscribed businesses.
+  final bool allowContact;
+
+  List<Skill> get allSkills => [skill, ...otherSkills];
+
+  /// This worker's skills that are in [wanted], main skill first.
+  List<Skill> matching(Iterable<Skill> wanted) => [
+    for (final s in allSkills)
+      if (wanted.contains(s)) s,
+  ];
+
+  int matchCount(Iterable<Skill> wanted) => matching(wanted).length;
 }
