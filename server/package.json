@@ -1,0 +1,19 @@
+{
+  "name": "kaamnow-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "KaamNow mobile and administrator API",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test",
+    "migrate": "node admin/migrate.js",
+    "admin:create": "node admin/create-admin.js"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
+}

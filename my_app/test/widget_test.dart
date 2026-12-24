@@ -188,7 +188,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.business));
     await tester.pumpAndSettle();
     expect(find.text('Subscription active'), findsOneWidget);
-    expect(find.text('🚪 LOG OUT'), findsOneWidget);
+    expect(find.text('Logout'), findsOneWidget);
     expect(find.text('Delete Account'), findsOneWidget);
   });
 
@@ -211,7 +211,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.business));
     await tester.pumpAndSettle();
 
-    await _tapVisible(tester, find.text('🚪 LOG OUT'));
+    await _tapVisible(tester, find.text('Logout'));
     await tester.tap(find.text('Logout').last);
     await tester.pumpAndSettle();
     expect(find.text('I NEED WORKERS'), findsOneWidget);

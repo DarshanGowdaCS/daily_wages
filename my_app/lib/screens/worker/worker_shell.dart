@@ -15,6 +15,12 @@ class WorkerShell extends StatefulWidget {
 class _WorkerShellState extends State<WorkerShell> {
   int _index = 0;
 
+  @override
+  void initState() {
+    super.initState();
+    AppScope.read(context).loadCategories();
+  }
+
   void _go(int i) => setState(() => _index = i);
 
   @override

@@ -1,0 +1,21 @@
+<section class="records-page">
+  <div class="page-heading"><div><div class="eyebrow">PLATFORM OPERATIONS</div><h1>{{ config()?.title }}</h1><p>{{ config()?.description }}</p></div><button class="refresh-button" (click)="load()" [disabled]="loading()" aria-label="Refresh records"><ng-icon name="lucideRefreshCw" size="15" /> Refresh</button></div>
+  <section class="records-card">
+    <div class="toolbar">
+      <form class="search-box" (ngSubmit)="load()"><ng-icon name="lucideSearch" size="16" /><input name="search" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Search records" aria-label="Search records" /><button type="submit">Search</button></form>
+      <div class="filters">@for (filter of config()?.filters ?? []; track filter.key) { <label class="filter-wrap"><span>{{ filter.label }}</span><select [value]="filters()[filter.key] ?? ''" (change)="setFilter(filter.key, $any($event.target).value)"><option value="">All</option>@for (option of filter.options; track option.value) { <option [value]="option.value">{{ option.label }}</option> }</select></label> }</div>
+    </div>
+    @if (loading()) {
+      <div class="table-loading"><span></span><span></span><span></span><span></span></div>
+    } @else if (error()) {
+      <div class="state-panel" role="alert"><h2>Unable to load records</h2><p>{{ error() }}</p><button (click)="load()">Try again</button></div>
+    } @else if (result(); as page) {
+      @if (page.items.length === 0) { <div class="state-panel"><h2>No records found</h2><p>There are no records matching the current search and filters.</p></div> }
+      @else {
+        <div class="table-scroll"><table><thead><tr>@for (column of config()?.columns ?? []; track column.key) { <th scope="col">{{ column.label }}</th> }</tr></thead><tbody>@for (item of page.items; track $index) { <tr>@for (column of config()?.columns ?? []; track column.key) { <td>@if (column.key.toLowerCase().includes('status') || column.key === 'isActive') { <span [class]="statusClass(item[column.key])">{{ display(item[column.key]) }}</span> } @else { <span class="cell-value" [title]="display(item[column.key])">{{ display(item[column.key]) }}</span> }</td> }</tr> }</tbody></table></div>
+        <div class="pagination"><span>{{ page.total | number }} records <small>· Page {{ pageIndex() + 1 }}</small></span><div><button (click)="previous()" [disabled]="pageIndex() === 0" aria-label="Previous page"><ng-icon name="lucideChevronLeft" size="16" /></button><button (click)="next()" [disabled]="!page.nextCursor" aria-label="Next page"><ng-icon name="lucideChevronRight" size="16" /></button></div></div>
+      }
+    }
+  </section>
+  <p class="privacy-note"><span class="privacy-dot"></span> Only permission-approved fields are shown. Sensitive account data is intentionally excluded.</p>
+</section>

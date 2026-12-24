@@ -17,7 +17,6 @@ class SkillsPage extends StatefulWidget {
 class _SkillsPageState extends State<SkillsPage> {
   late final Set<Skill> _selected = {...context.app.skills};
   bool _saving = false;
-  static final _options = Skill.workerOptions;
 
   Future<void> _save() async {
     if (_selected.isEmpty) {
@@ -38,6 +37,7 @@ class _SkillsPageState extends State<SkillsPage> {
   @override
   Widget build(BuildContext context) {
     final lang = context.app.language;
+    final options = context.app.categories;
     return Scaffold(
       appBar: topBar(context, context.tr('select_skills')),
       body: ScreenBody.slivers(
@@ -49,9 +49,9 @@ class _SkillsPageState extends State<SkillsPage> {
           SliverPadding(
             padding: const EdgeInsets.all(kSpaceS),
             sliver: SliverSkillGrid(
-              itemCount: _options.length,
+              itemCount: options.length,
               itemBuilder: (context, i) {
-                final s = _options[i];
+                final s = options[i];
                 return SkillCard(
                   skill: s,
                   label: s.label(lang),

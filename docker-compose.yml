@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kaamnow_dev
+      POSTGRES_USER: kaamnow_dev
+      POSTGRES_PASSWORD: local_dev_only_change_me
+    volumes:
+      - kaamnow_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kaamnow_dev -d kaamnow_dev"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: ./server
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://kaamnow_dev:local_dev_only_change_me@postgres:5432/kaamnow_dev
+      ADMIN_ORIGIN: http://127.0.0.1:8081,http://localhost:8081
+      ADMIN_ENCRYPTION_KEY: ${ADMIN_ENCRYPTION_KEY:?Set ADMIN_ENCRYPTION_KEY in .env (openssl rand -hex 32)}
+      HOST: 0.0.0.0
+      PORT: "8080"
+
+  admin-web:
+    build: ./admin-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:8081:80"
+
+volumes:
+  kaamnow_postgres:

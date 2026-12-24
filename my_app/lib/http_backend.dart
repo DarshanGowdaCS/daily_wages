@@ -205,8 +205,34 @@ class HttpWorkerDirectory implements WorkerDirectory {
   Future<List<Skill>> fetchSkills() async {
     final res = await client.send('GET', '/skills');
     if (res.status != 200) throw BackendClient.errorFor(res.status);
-    final ids = (res.body is Map ? (res.body as Map)['skillIds'] : null);
+    final body = res.body;
+    final ids = (body is Map ? body['skillIds'] : null);
     if (ids is! List) throw const AccountApiException(AccountError.failed);
+    final definitions = body is Map ? body['skills'] : null;
+    if (definitions is List) {
+      final translations = <String, Map<AppLanguage, String>>{};
+      for (final definition in definitions) {
+        if (definition is! Map || definition['id'] is! String) continue;
+        final id = definition['id'] as String;
+        if (_skill(id) == null || definition['names'] is! Map) continue;
+        final names = definition['names'] as Map;
+        final localized = <AppLanguage, String>{};
+        for (final (locale, language) in const [
+          ('en', AppLanguage.english),
+          ('hi', AppLanguage.hindi),
+          ('kn', AppLanguage.kannada),
+          ('ta', AppLanguage.tamil),
+          ('te', AppLanguage.telugu),
+        ]) {
+          final value = names[locale];
+          if (value is String && value.trim().isNotEmpty) {
+            localized[language] = value.trim();
+          }
+        }
+        if (localized.isNotEmpty) translations[id] = localized;
+      }
+      Skill.applyServerLabels(translations);
+    }
     return [for (final id in ids) ?_skill(id)];
   }
 

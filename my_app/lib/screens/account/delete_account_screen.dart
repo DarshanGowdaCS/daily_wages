@@ -153,7 +153,7 @@ class _Info extends StatelessWidget {
     final business = role == UserRole.business;
     final categories = [
       'da_cat_profile',
-      if (!business) 'da_cat_photo',
+      'da_cat_photo',
       'da_cat_phone',
       if (business) 'da_cat_sub',
       if (!business) ...['da_cat_skills', 'da_cat_avail'],
@@ -188,6 +188,13 @@ class _Info extends StatelessWidget {
               ],
             ),
           ),
+        if (business) ...[
+          const SizedBox(height: kSpaceM),
+          Text(
+            context.tr('da_sub_disclosure'),
+            style: const TextStyle(fontSize: 15, height: 1.4, color: kText),
+          ),
+        ],
         const SizedBox(height: kSpaceL),
         _Heading(context.tr('da_retain_h')),
         const SizedBox(height: 6),

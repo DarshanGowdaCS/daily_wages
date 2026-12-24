@@ -18,6 +18,7 @@ void main() {
   Object? reply;
 
   setUp(() async {
+    Skill.applyServerLabels({});
     requests.clear();
     status = 200;
     reply = null;
@@ -40,7 +41,10 @@ void main() {
     );
   });
 
-  tearDown(() => server.close(force: true));
+  tearDown(() async {
+    Skill.applyServerLabels({});
+    await server.close(force: true);
+  });
 
   WorkerQuery query() => WorkerQuery(
     area: SearchArea.near(12.9716, 77.5946),
@@ -157,6 +161,50 @@ void main() {
       };
       expect(await HttpWorkerDirectory(client).fetchSkills(), [Skill.mason]);
     });
+
+    test(
+      'refreshes known skill translations and ignores unsupported IDs',
+      () async {
+        reply = {
+          'skillIds': ['electrician', 'newSkill'],
+          'skills': [
+            {
+              'id': 'electrician',
+              'names': {
+                'en': 'Electric Tech',
+                'hi': 'तकनीशियन',
+                'kn': 'ವಿದ್ಯುತ್ ತಂತ್ರಜ್ಞ',
+                'ta': 'மின் தொழில்நுட்பர்',
+                'te': 'విద్యుత్ నిపుణుడు',
+              },
+            },
+            {
+              'id': 'newSkill',
+              'names': {
+                'en': 'New Skill',
+                'hi': 'नया',
+                'kn': 'ಹೊಸ',
+                'ta': 'புதிய',
+                'te': 'కొత్త',
+              },
+            },
+          ],
+        };
+
+        expect(await HttpWorkerDirectory(client).fetchSkills(), [
+          Skill.electrician,
+        ]);
+        expect(Skill.electrician.label(AppLanguage.english), 'Electric Tech');
+        expect(
+          Skill.electrician.label(AppLanguage.kannada),
+          'ವಿದ್ಯುತ್ ತಂತ್ರಜ್ಞ',
+        );
+        expect(
+          Skill.electrician.label(AppLanguage.marathi),
+          Skill.electrician.mr,
+        );
+      },
+    );
   });
 
   group('HttpContactAccessService', () {

@@ -1,0 +1,30 @@
+<div class="admin-frame">
+  @if (mobileNavOpen()) { <button class="scrim" aria-label="Close navigation" (click)="mobileNavOpen.set(false)"></button> }
+  <aside class="sidebar" [class.open]="mobileNavOpen()">
+    <div class="brand"><span class="brand-mark">K</span><span>KaamNow<small>CONTROL CENTER</small></span><button class="close-nav" aria-label="Close navigation" (click)="mobileNavOpen.set(false)"><ng-icon name="lucideX" /></button></div>
+    <div class="workspace-label">PLATFORM</div>
+    <nav aria-label="Admin navigation">
+      @for (item of nav; track item.path) {
+        @if (canSee(item.permission)) {
+          <a [routerLink]="item.path" routerLinkActive="selected" [routerLinkActiveOptions]="{ exact: true }" (click)="mobileNavOpen.set(false)">
+            <ng-icon [name]="item.icon" size="18" /><span>{{ item.label }}</span>
+            @if (item.path === '/audit-logs') { <span class="nav-live" aria-label="Live"></span> }
+          </a>
+        }
+      }
+    </nav>
+    <div class="sidebar-bottom"><div class="support-card"><span class="support-icon"><ng-icon name="lucideActivity" size="16" /></span><div><b>Operations status</b><small>Service health is API-driven</small></div></div><button class="logout-link" (click)="logout()" [disabled]="busy()"><ng-icon name="lucideLogOut" size="17" /><span>Sign out</span></button></div>
+  </aside>
+  <section class="main-column">
+    <header class="topbar">
+      <button class="mobile-menu" aria-label="Open navigation" (click)="mobileNavOpen.set(true)"><ng-icon name="lucideMenu" /></button>
+      <div class="breadcrumb"><span>KaamNow</span><span class="crumb-divider">/</span><strong>{{ pageTitle() }}</strong></div>
+      <div class="top-actions">
+        <div class="secure-label"><span></span> Secure admin session</div>
+        <button class="profile-button" type="button" aria-label="Sign out" (click)="logout()"><span class="profile-avatar">{{ user()?.displayName?.slice(0, 1) || 'A' }}</span><span class="profile-meta"><b>{{ user()?.displayName }}</b><small>{{ user()?.role?.replace('_', ' ') }}</small></span><ng-icon name="lucideChevronDown" size="15" /></button>
+      </div>
+    </header>
+    <main class="content"><router-outlet /></main>
+    <footer class="page-footer"><span>KaamNow Admin</span><span>Access is permission-controlled and audited.</span></footer>
+  </section>
+</div>

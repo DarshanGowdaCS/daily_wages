@@ -109,6 +109,11 @@ class SubscriptionSummaryCard extends StatelessWidget {
                               .replaceAll('{n}', '$left'),
                           style: const TextStyle(fontSize: 15, color: kText),
                         ),
+                      if (info.isActive && left == null)
+                        Text(
+                          context.tr('plan_unlimited'),
+                          style: const TextStyle(fontSize: 15, color: kText),
+                        ),
                       if (note != null)
                         Text(
                           context.tr(note),

@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app_state.dart';
 import '../../availability_toggle.dart';
-import '../../models.dart';
 import '../../skill_widgets.dart';
 import '../../theme.dart';
 import '../skills_page.dart';
@@ -39,7 +38,7 @@ class WorkerHomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = context.app;
-    final skills = Skill.workerOptions.where(app.skills.contains).toList();
+    final skills = app.categories.where(app.skills.contains).toList();
     return Scaffold(
       body: SafeArea(
         child: CustomScrollView(
