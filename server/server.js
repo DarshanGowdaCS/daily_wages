@@ -12,6 +12,7 @@ const { migrate } = require("./admin/migrate");
 const { createMemoryStore } = require("./mobile/store-memory");
 const { createPostgresStore } = require("./mobile/store-pg");
 const { createMobileAuth } = require("./mobile/auth");
+const { createMobileAccount } = require("./mobile/account");
 const { createOtpProvider } = require("./mobile/otp-provider");
 
 // Sample catalogue; a real deployment loads plans from its own store.
@@ -75,6 +76,7 @@ function createServer(options = {}) {
   const adminApi = options.adminApi ?? null;
   const allowDevTokens = options.allowDevTokens ?? true;
   const mobileAuth = options.mobileAuth ?? null;
+  const mobileAccount = options.mobileAccount ?? null;
   const checkoutUrl =
     options.checkoutUrl ??
     ((purchase) => `https://pay.example.invalid/checkout/${purchase.id}`);
@@ -386,6 +388,30 @@ function createServer(options = {}) {
 
     const user = await auth(req);
     if (!user) return reply(res, 401, { error: "unauthorized" });
+
+    if (mobileAccount && (path === "/me" || path.startsWith("/account/"))) {
+      if (!user.userId) return reply(res, 403, { error: "forbidden" });
+      let out = null;
+      const object = async () => {
+        const b = await readJson(req);
+        return b && typeof b === "object" && !Array.isArray(b) ? b : {};
+      };
+      if (req.method === "GET" && path === "/me") out = await mobileAccount.me(user);
+      else if (req.method === "PATCH" && path === "/me")
+        out = await mobileAccount.updateMe(user, await object());
+      else if (req.method === "POST") {
+        const routes = {
+          "/account/phone-change": mobileAccount.beginPhoneChange,
+          "/account/phone-change/verify": mobileAccount.verifyPhoneChange,
+          "/account/otp/resend": mobileAccount.resend,
+          "/account/deletion/otp": mobileAccount.startDeletion,
+          "/account/deletion/verify": mobileAccount.verifyDeletion,
+          "/account/deletion": mobileAccount.deleteAccount,
+        };
+        if (routes[path]) out = await routes[path](user, await object());
+      }
+      if (out) return reply(res, out.status, out.body);
+    }
 
     if (req.method === "GET" && path === "/skills") {
       const catalog = adminApi
@@ -743,6 +769,9 @@ if (require.main === module) {
       workers: fixtures,
       store,
       mobileAuth,
+      mobileAccount: mobileAuth
+        ? createMobileAccount({ pool, auth: mobileAuth, log: (line) => console.log(line) })
+        : null,
       ttlSeconds: Number(process.env.REQUEST_TTL_SECONDS ?? 120),
       paymentWebhookSecret: process.env.PAYMENT_WEBHOOK_SECRET,
       adminApi,

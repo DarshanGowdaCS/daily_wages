@@ -287,8 +287,9 @@ class HttpAuthApi implements AuthApi {
   }
 }
 
-/// Account operations backed by the server. Sign-out is real; the rest stay
-/// unavailable until the server provides phone change, deletion and consent.
+/// Account operations backed by the server: sign-out, phone change and
+/// deletion. Photos, consent records and privacy requests stay unavailable
+/// until the server provides them.
 class HttpAccountApi extends UnavailableAccountApi {
   const HttpAccountApi(this.client, this.tokens);
 
@@ -302,5 +303,112 @@ class HttpAccountApi extends UnavailableAccountApi {
     } finally {
       await tokens.clear();
     }
+  }
+
+  static AccountApiException _fail(int status, Object? body) {
+    final code = body is Map ? body['error'] : null;
+    if (status == 409 && code == 'phone_in_use') {
+      return const AccountApiException(AccountError.phoneInUse);
+    }
+    if (status == 400 && code == 'same_phone') {
+      return const AccountApiException(AccountError.invalidNumber);
+    }
+    // A proof of identity that is missing, used or older than ten minutes.
+    if (status == 403 && code == 'reauth_required') {
+      return const AccountApiException(AccountError.otpExpired);
+    }
+    return HttpAuthApi._error(status, body);
+  }
+
+  Future<Map<Object?, Object?>> _post(String path, [Object? json]) async {
+    final res = await client.send('POST', path, json: json);
+    final body = res.body;
+    if (res.status != 200 || body is! Map) throw _fail(res.status, body);
+    return body;
+  }
+
+  static OtpChallenge _challenge(Map<Object?, Object?> body) {
+    final id = body['challengeId'];
+    if (id is! String) throw const AccountApiException(AccountError.failed);
+    final now = DateTime.now();
+    return OtpChallenge(
+      id: id,
+      maskedDestination: '${body['maskedDestination'] ?? ''}',
+      expiresAt: now.add(
+        Duration(seconds: (body['expiresInSeconds'] as num?)?.toInt() ?? 300),
+      ),
+      resendAvailableAt: now.add(
+        Duration(seconds: (body['resendAfterSeconds'] as num?)?.toInt() ?? 30),
+      ),
+    );
+  }
+
+  static PhoneChangeStage? _stage(Object? value) => switch (value) {
+    'currentNumber' => PhoneChangeStage.currentNumber,
+    'newNumber' => PhoneChangeStage.newNumber,
+    _ => null,
+  };
+
+  @override
+  Future<PhoneChangeStep> beginPhoneChange(String newPhone) async {
+    final body = await _post('/account/phone-change', {'newPhone': newPhone});
+    final stage = _stage(body['stage']);
+    if (stage == null) throw const AccountApiException(AccountError.failed);
+    return PhoneChangeStep(stage: stage, challenge: _challenge(body));
+  }
+
+  @override
+  Future<PhoneChangeProgress> verifyPhoneChange({
+    required String challengeId,
+    required String otp,
+  }) async {
+    final body = await _post('/account/phone-change/verify', {
+      'challengeId': challengeId,
+      'code': otp,
+    });
+    final phone = body['phone'];
+    if (phone is String && RegExp(r'^\+91\d{10}$').hasMatch(phone)) {
+      return PhoneChangeProgress.done(phone.substring(3));
+    }
+    final stage = _stage(body['stage']);
+    if (stage == null) throw const AccountApiException(AccountError.failed);
+    return PhoneChangeProgress.next(
+      PhoneChangeStep(stage: stage, challenge: _challenge(body)),
+    );
+  }
+
+  @override
+  Future<OtpChallenge> resendOtp(String challengeId) async => _challenge(
+    await _post('/account/otp/resend', {'challengeId': challengeId}),
+  );
+
+  @override
+  Future<OtpChallenge> startDeletionVerification() async =>
+      _challenge(await _post('/account/deletion/otp'));
+
+  @override
+  Future<String> verifyDeletionOtp({
+    required String challengeId,
+    required String otp,
+  }) async {
+    final body = await _post('/account/deletion/verify', {
+      'challengeId': challengeId,
+      'code': otp,
+    });
+    final token = body['reauthToken'];
+    if (token is! String) throw const AccountApiException(AccountError.failed);
+    return token;
+  }
+
+  @override
+  Future<DeletionReceipt> requestDeletion({required String reauthToken}) async {
+    final body = await _post('/account/deletion', {'reauthToken': reauthToken});
+    final ref = body['reference'];
+    return DeletionReceipt(
+      status: body['status'] == 'completed'
+          ? DeletionStatus.completed
+          : DeletionStatus.received,
+      reference: ref is String ? ref : null,
+    );
   }
 }

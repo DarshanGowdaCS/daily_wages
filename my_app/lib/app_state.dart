@@ -59,6 +59,9 @@ class AppState extends ChangeNotifier {
   /// The session tokens that go with [authApi].
   final SessionTokens? tokens;
 
+  /// Digits in a one-time code: the demo accepts 4, the server sends 6.
+  int get otpLength => authApi == null ? 4 : 6;
+
   /// Worker discovery for businesses. The default is demo data.
   late final WorkerDirectory workerDirectory;
 

@@ -18,6 +18,7 @@ String accountErrorText(BuildContext context, Object error) {
           AccountError.rateLimited => 'err_rate_limited',
           AccountError.roleConflict => 'err_role_conflict',
           AccountError.accountUnavailable => 'err_account_unavailable',
+          AccountError.phoneInUse => 'err_phone_in_use',
           AccountError.gone => 'err_generic',
           AccountError.failed => 'err_generic',
         }

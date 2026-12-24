@@ -102,13 +102,16 @@ function createMobileAuth({ pool, otpProvider, secret, now = Date.now, log = () 
     };
   }
 
-  async function requestCode(body) {
-    const phone = normalizePhone(body.phone);
-    if (!phone) return { status: 400, body: { error: "invalid_phone" } };
-    if (body.role !== "worker" && body.role !== "business")
-      return { status: 400, body: { error: "invalid_role" } };
-
+  async function createChallenge(
+    phone,
+    role,
+    { purpose = "login", userId = null, targetPhone = null } = {},
+  ) {
     const t = now();
+    // Codes and the numbers they were sent to are not kept beyond a day.
+    await pool.query("DELETE FROM mobile_otp_challenges WHERE created_at < $1", [
+      at(t - 24 * 60 * 60 * 1000),
+    ]);
     const recent = await pool.query(
       `SELECT count(*)::int AS n,
               max((extract(epoch FROM created_at) * 1000)::bigint) AS last
@@ -123,9 +126,10 @@ function createMobileAuth({ pool, otpProvider, secret, now = Date.now, log = () 
     const id = crypto.randomUUID();
     const code = String(crypto.randomInt(100000, 1000000));
     await pool.query(
-      `INSERT INTO mobile_otp_challenges(id, phone, role, code_hash, created_at, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [id, phone, body.role, codeHash(id, phone, code), at(t), at(t + OTP_TTL_MS)],
+      `INSERT INTO mobile_otp_challenges(id, phone, role, code_hash, created_at, expires_at,
+                                         purpose, user_id, target_phone)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [id, phone, role, codeHash(id, phone, code), at(t), at(t + OTP_TTL_MS), purpose, userId, targetPhone],
     );
     try {
       await otpProvider.send(phone, code);
@@ -134,22 +138,64 @@ function createMobileAuth({ pool, otpProvider, secret, now = Date.now, log = () 
       log(JSON.stringify({ event: "otp_send_failed", provider: otpProvider.name }));
       return { status: 502, body: { error: "sms_unavailable" } };
     }
-    log(JSON.stringify({ event: "otp_sent", provider: otpProvider.name }));
+    log(JSON.stringify({ event: "otp_sent", provider: otpProvider.name, purpose }));
     return {
       status: 200,
       body: {
         challengeId: id,
+        maskedDestination: `+91 ******${phone.slice(-4)}`,
         expiresInSeconds: OTP_TTL_MS / 1000,
         resendAfterSeconds: RESEND_GAP_MS / 1000,
       },
     };
   }
 
+  // Checks a code inside a transaction. Wrong guesses are counted and kept, so
+  // callers must return (not throw) on null. Returns the consumed row or null.
+  async function consumeChallenge(c, { id, code, purpose, userId = null }) {
+    if (typeof id !== "string" || !UUID.test(id)) return null;
+    if (typeof code !== "string" || !/^\d{6}$/.test(code)) return null;
+    const t = now();
+    const found = await c.query(
+      "SELECT * FROM mobile_otp_challenges WHERE id = $1 FOR UPDATE",
+      [id],
+    );
+    const ch = found.rows[0];
+    if (
+      !ch ||
+      ch.purpose !== purpose ||
+      (userId !== null && ch.user_id !== userId) ||
+      ch.consumed_at ||
+      ch.expires_at.getTime() <= t ||
+      ch.failed_attempts >= MAX_ATTEMPTS
+    ) {
+      return null;
+    }
+    const given = Buffer.from(codeHash(ch.id, ch.phone, code), "hex");
+    const wanted = Buffer.from(ch.code_hash.trim(), "hex");
+    if (!crypto.timingSafeEqual(given, wanted)) {
+      await c.query(
+        "UPDATE mobile_otp_challenges SET failed_attempts = failed_attempts + 1 WHERE id = $1",
+        [ch.id],
+      );
+      return null;
+    }
+    await c.query("UPDATE mobile_otp_challenges SET consumed_at = $2 WHERE id = $1", [
+      ch.id,
+      at(t),
+    ]);
+    return ch;
+  }
+
+  async function requestCode(body) {
+    const phone = normalizePhone(body.phone);
+    if (!phone) return { status: 400, body: { error: "invalid_phone" } };
+    if (body.role !== "worker" && body.role !== "business")
+      return { status: 400, body: { error: "invalid_role" } };
+    return createChallenge(phone, body.role);
+  }
+
   async function verifyCode(body) {
-    if (typeof body.challengeId !== "string" || !UUID.test(body.challengeId))
-      return { status: 400, body: { error: "invalid_code" } };
-    if (typeof body.code !== "string" || !/^\d{6}$/.test(body.code))
-      return { status: 400, body: { error: "invalid_code" } };
     const name = typeof body.name === "string" ? body.name.trim() : "";
     if (name.length > 120) return { status: 400, body: { error: "invalid_name" } };
     const language = body.language ?? "en";
@@ -158,32 +204,12 @@ function createMobileAuth({ pool, otpProvider, secret, now = Date.now, log = () 
 
     return inTransaction(async (c) => {
       const t = now();
-      const found = await c.query(
-        "SELECT * FROM mobile_otp_challenges WHERE id = $1 FOR UPDATE",
-        [body.challengeId],
-      );
-      const ch = found.rows[0];
-      if (
-        !ch ||
-        ch.consumed_at ||
-        ch.expires_at.getTime() <= t ||
-        ch.failed_attempts >= MAX_ATTEMPTS
-      ) {
-        return { status: 400, body: { error: "invalid_code" } };
-      }
-      const given = Buffer.from(codeHash(ch.id, ch.phone, body.code), "hex");
-      const wanted = Buffer.from(ch.code_hash.trim(), "hex");
-      if (!crypto.timingSafeEqual(given, wanted)) {
-        await c.query(
-          "UPDATE mobile_otp_challenges SET failed_attempts = failed_attempts + 1 WHERE id = $1",
-          [ch.id],
-        );
-        return { status: 400, body: { error: "invalid_code" } };
-      }
-      await c.query(
-        "UPDATE mobile_otp_challenges SET consumed_at = $2 WHERE id = $1",
-        [ch.id, at(t)],
-      );
+      const ch = await consumeChallenge(c, {
+        id: body.challengeId,
+        code: body.code,
+        purpose: "login",
+      });
+      if (!ch) return { status: 400, body: { error: "invalid_code" } };
 
       let user = (
         await c.query(
@@ -294,7 +320,16 @@ function createMobileAuth({ pool, otpProvider, secret, now = Date.now, log = () 
     ]);
   }
 
-  return { authenticate, requestCode, verifyCode, refresh, logout, userView };
+  return {
+    authenticate,
+    requestCode,
+    verifyCode,
+    refresh,
+    logout,
+    userView,
+    // For the account module (phone change, deletion).
+    internals: { createChallenge, consumeChallenge, inTransaction, at, now, newToken, sha256 },
+  };
 }
 
 module.exports = { createMobileAuth, normalizePhone };

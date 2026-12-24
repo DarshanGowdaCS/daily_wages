@@ -207,7 +207,9 @@ class _OtpPanelState extends State<OtpPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final canVerify = !_busy && !_locked && !_expired && _otp.text.length == 4;
+    final length = context.app.otpLength;
+    final canVerify =
+        !_busy && !_locked && !_expired && _otp.text.length == length;
     final canResend = !_busy && _resendSecs <= 0;
     final expiredNote = _expired && _error == null && !_locked
         ? context.tr('err_otp_expired')
@@ -237,6 +239,7 @@ class _OtpPanelState extends State<OtpPanel> {
           controller: _otp,
           focusNode: _focus,
           enabled: !_busy && !_locked && !_expired,
+          length: length,
         ),
         if (message != null) ...[
           const SizedBox(height: kSpaceS),

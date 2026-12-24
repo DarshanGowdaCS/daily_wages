@@ -20,6 +20,9 @@ enum AccountError {
   /// The account was blocked or removed and cannot sign in.
   accountUnavailable,
 
+  /// The new number already belongs to another account.
+  phoneInUse,
+
   /// The thing asked about is no longer open, e.g. an expired request.
   gone,
   failed,

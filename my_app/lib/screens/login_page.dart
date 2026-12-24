@@ -30,7 +30,7 @@ class _LoginPageState extends State<LoginPage> {
   bool _noteIsError = false;
 
   // The offline demo accepts any 4 digits; the server sends 6.
-  int get _codeLength => context.app.authApi == null ? 4 : 6;
+  int get _codeLength => context.app.otpLength;
 
   @override
   void initState() {
@@ -235,7 +235,9 @@ class _LoginPageState extends State<LoginPage> {
           if (_otpSent) ...[
             const SizedBox(height: 4),
             SmallText(
-              context.tr(context.app.authApi == null ? 'enter_code' : 'enter_code_6'),
+              context.tr(
+                context.app.authApi == null ? 'enter_code' : 'enter_code_6',
+              ),
               center: true,
             ),
             OtpBoxes(
@@ -249,26 +251,29 @@ class _LoginPageState extends State<LoginPage> {
                   ? Text(
                       _otpNote,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: Color(0xFFB3261E), fontSize: 13),
+                      style: const TextStyle(
+                        color: Color(0xFFB3261E),
+                        fontSize: 13,
+                      ),
                     )
                   : SmallText(_otpNote, center: true),
             if (context.app.authApi == null)
               GestureDetector(
-              onTap: _voiceOtp,
-              child: const Text.rich(
-                TextSpan(
-                  style: TextStyle(fontSize: 12, color: kMuted),
-                  children: [
-                    TextSpan(text: 'Code not received? '),
-                    TextSpan(
-                      text: 'Call me / Voice OTP 📞',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ],
+                onTap: _voiceOtp,
+                child: const Text.rich(
+                  TextSpan(
+                    style: TextStyle(fontSize: 12, color: kMuted),
+                    children: [
+                      TextSpan(text: 'Code not received? '),
+                      TextSpan(
+                        text: 'Call me / Voice OTP 📞',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ],
+                  ),
+                  textAlign: TextAlign.center,
                 ),
-                textAlign: TextAlign.center,
               ),
-            ),
           ],
         ],
       ),
