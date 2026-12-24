@@ -5,7 +5,21 @@ const path = require("node:path");
 const { createAdminPool } = require("./database");
 
 async function migrate(pool) {
-  await pool.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
+  // One migrator at a time, so two instances starting together cannot collide.
+  const lock = await pool.connect();
+  try {
+    await lock.query("SELECT pg_advisory_lock(hashtextextended('kaamnow-migrate', 0))");
+    await applyMigrations(lock);
+  } finally {
+    await lock
+      .query("SELECT pg_advisory_unlock(hashtextextended('kaamnow-migrate', 0))")
+      .catch(() => {});
+    lock.release();
+  }
+}
+
+async function applyMigrations(client) {
+  await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
     name text PRIMARY KEY,
     applied_at timestamptz NOT NULL DEFAULT now()
   )`);
@@ -14,13 +28,12 @@ async function migrate(pool) {
     .filter((name) => /^\d+_[a-z0-9_]+\.sql$/.test(name))
     .sort();
   for (const name of files) {
-    const exists = await pool.query(
+    const exists = await client.query(
       "SELECT 1 FROM schema_migrations WHERE name = $1",
       [name],
     );
     if (exists.rowCount) continue;
     const sql = await fs.readFile(path.join(directory, name), "utf8");
-    const client = await pool.connect();
     try {
       await client.query("BEGIN");
       await client.query(sql);
@@ -31,8 +44,6 @@ async function migrate(pool) {
     } catch (error) {
       await client.query("ROLLBACK");
       throw error;
-    } finally {
-      client.release();
     }
   }
 }

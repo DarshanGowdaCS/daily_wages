@@ -26,6 +26,15 @@ services:
       ADMIN_ENCRYPTION_KEY: ${ADMIN_ENCRYPTION_KEY:?Set ADMIN_ENCRYPTION_KEY in .env (openssl rand -hex 32)}
       HOST: 0.0.0.0
       PORT: "8080"
+      # Local development only: sample workers around Bengaluru, and sign-in codes
+      # printed to the API log instead of sent as SMS. Never set these in a shared environment.
+      SEED_DEV_WORKERS: "true"
+      OTP_PROVIDER: console
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
     ports:
       - "127.0.0.1:8080:8080"
 
