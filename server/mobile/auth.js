@@ -212,7 +212,7 @@ function createMobileAuth({ pool, otpProvider, secret, now = Date.now, log = () 
         let workerId = null;
         if (ch.role === "worker") {
           const w = await c.query(
-            "INSERT INTO workers(user_id, updated_at) VALUES ($1, $2) RETURNING id",
+            "INSERT INTO workers(user_id, allow_contact, updated_at) VALUES ($1, false, $2) RETURNING id",
             [id, at(t)],
           );
           workerId = w.rows[0].id;

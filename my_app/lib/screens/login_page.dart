@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../account_api.dart';
+import '../account_ui.dart';
 import '../app_state.dart';
 import '../location_gate.dart';
 import '../models.dart';
@@ -21,8 +23,14 @@ class _LoginPageState extends State<LoginPage> {
   final _otp = TextEditingController();
   final _otpFocus = FocusNode();
   bool _otpSent = false;
+  bool _busy = false;
+  String? _challengeId;
   String? _phoneError;
   String _otpNote = '';
+  bool _noteIsError = false;
+
+  // The offline demo accepts any 4 digits; the server sends 6.
+  int get _codeLength => context.app.authApi == null ? 4 : 6;
 
   @override
   void initState() {
@@ -45,6 +53,10 @@ class _LoginPageState extends State<LoginPage> {
       setState(() => _phoneError = 'Enter a valid 10-digit mobile number');
       return;
     }
+    if (context.app.authApi != null) {
+      _requestServerCode();
+      return;
+    }
     setState(() {
       _phoneError = null;
       _otpSent = true;
@@ -55,6 +67,89 @@ class _LoginPageState extends State<LoginPage> {
       (_) => _otpFocus.requestFocus(),
     );
   }
+
+  Future<void> _requestServerCode() async {
+    final app = context.app;
+    final role = app.role;
+    if (role == null) return;
+    setState(() {
+      _busy = true;
+      _phoneError = null;
+    });
+    try {
+      final challenge = await app.authApi!.requestCode(_phone.text, role);
+      if (!mounted) return;
+      setState(() {
+        _challengeId = challenge.id;
+        _otpSent = true;
+        _noteIsError = false;
+        _otpNote = '📩 ${challenge.maskedDestination}';
+      });
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _otpFocus.requestFocus(),
+      );
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() => _phoneError = accountErrorText(context, e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _verifyServerCode() async {
+    final app = context.app;
+    final id = _challengeId;
+    if (id == null) return;
+    setState(() {
+      _busy = true;
+      _otpNote = '';
+    });
+    try {
+      final session = await app.authApi!.verifyCode(
+        challengeId: id,
+        code: _otp.text,
+        language: _serverLanguage(app.language),
+      );
+      await app.signInWithSession(session);
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _noteIsError = true;
+        _otpNote = accountErrorText(context, e);
+        if (e is AccountApiException && e.error != AccountError.invalidOtp) {
+          _otp.clear();
+        }
+      });
+      return;
+    }
+    if (app.role == UserRole.worker) {
+      // Best effort: the worker can still use the app and retry from the profile.
+      try {
+        await app.loadWorkerProfile();
+        final fix = await locationAccess.currentFix();
+        await app.publishWorkerLocation(fix.latitude, fix.longitude);
+      } on Object {
+        // Nothing to show: the home screen loads what it can.
+      }
+    }
+    if (!mounted) return;
+    final Widget next = screenAfterLogin(app);
+    await Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => next),
+      (route) => false,
+    );
+  }
+
+  // The server stores the five languages it has translations for.
+  static String? _serverLanguage(AppLanguage language) => switch (language) {
+    AppLanguage.english => 'en',
+    AppLanguage.hindi => 'hi',
+    AppLanguage.kannada => 'kn',
+    AppLanguage.tamil => 'ta',
+    AppLanguage.telugu => 'te',
+    _ => null,
+  };
 
   void _voiceOtp() {
     if (!_phoneValid) {
@@ -76,6 +171,10 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
     final app = context.app;
+    if (app.authApi != null) {
+      await _verifyServerCode();
+      return;
+    }
     app.signIn('+91 ${_phone.text}');
     final Widget next = screenAfterLogin(app);
     Navigator.of(context).pushAndRemoveUntil(
@@ -86,7 +185,7 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    final canContinue = _otpSent && _otp.text.length == 4;
+    final canContinue = _otpSent && _otp.text.length == _codeLength && !_busy;
     return Scaffold(
       appBar: topBar(context, '📞 ${context.tr('your_mobile')}'),
       body: ScreenBody(
@@ -131,14 +230,30 @@ class _LoginPageState extends State<LoginPage> {
           ),
           BigButton(
             label: '📩 ${context.tr('send_otp')}',
-            onPressed: _phoneValid && !_otpSent ? _sendOtp : null,
+            onPressed: _phoneValid && !_otpSent && !_busy ? _sendOtp : null,
           ),
           if (_otpSent) ...[
             const SizedBox(height: 4),
-            SmallText(context.tr('enter_code'), center: true),
-            OtpBoxes(controller: _otp, focusNode: _otpFocus, enabled: true),
-            if (_otpNote.isNotEmpty) SmallText(_otpNote, center: true),
-            GestureDetector(
+            SmallText(
+              context.tr(context.app.authApi == null ? 'enter_code' : 'enter_code_6'),
+              center: true,
+            ),
+            OtpBoxes(
+              controller: _otp,
+              focusNode: _otpFocus,
+              enabled: !_busy,
+              length: _codeLength,
+            ),
+            if (_otpNote.isNotEmpty)
+              _noteIsError
+                  ? Text(
+                      _otpNote,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Color(0xFFB3261E), fontSize: 13),
+                    )
+                  : SmallText(_otpNote, center: true),
+            if (context.app.authApi == null)
+              GestureDetector(
               onTap: _voiceOtp,
               child: const Text.rich(
                 TextSpan(

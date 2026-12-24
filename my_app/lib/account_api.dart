@@ -14,6 +14,12 @@ enum AccountError {
   tooManyAttempts,
   rateLimited,
 
+  /// The number is registered with the other role (worker vs business).
+  roleConflict,
+
+  /// The account was blocked or removed and cannot sign in.
+  accountUnavailable,
+
   /// The thing asked about is no longer open, e.g. an expired request.
   gone,
   failed,

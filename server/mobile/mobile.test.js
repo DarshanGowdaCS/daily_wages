@@ -119,8 +119,12 @@ test(
       assert.equal(typeof verify.body.user.workerId, "number");
       workers.push({ token: verify.body.accessToken, id: verify.body.user.workerId, verify });
       const token = verify.body.accessToken;
+      if (i === 0) {
+        const fresh = await call("GET", "/workers/me", { token });
+        assert.equal(fresh.body.allowContact, false, "contact sharing is opt-in");
+      }
       assert.equal(
-        (await call("PUT", "/workers/me/profile", { token, body: { latitude: lat + i * 0.001, longitude: lng } })).status,
+        (await call("PUT", "/workers/me/profile", { token, body: { latitude: lat + i * 0.001, longitude: lng, allowContact: true } })).status,
         200,
       );
       assert.equal(

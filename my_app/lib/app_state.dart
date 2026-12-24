@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'account_api.dart';
+import 'auth_api.dart';
 import 'contact_access.dart';
 import 'incoming_requests.dart';
 import 'job_request.dart';
@@ -26,6 +29,8 @@ class AppState extends ChangeNotifier {
     WorkerDirectory? workerDirectory,
     RequestApi? requestApi,
     SubscriptionApi? subscriptionApi,
+    this.authApi,
+    this.tokens,
     this.store,
   }) : workerApi = workerApi ?? const DemoWorkerApi(),
        accountApi = accountApi ?? const UnavailableAccountApi() {
@@ -46,6 +51,13 @@ class AppState extends ChangeNotifier {
 
   final SessionStore? store;
   final WorkerApi workerApi;
+
+  /// Phone-number sign-in through the server. Null keeps the offline demo
+  /// login, which accepts any code.
+  final AuthApi? authApi;
+
+  /// The session tokens that go with [authApi].
+  final SessionTokens? tokens;
 
   /// Worker discovery for businesses. The default is demo data.
   late final WorkerDirectory workerDirectory;
@@ -135,6 +147,15 @@ class AppState extends ChangeNotifier {
       phone = '';
       role = null;
     }
+    // With server sign-in, a saved profile without tokens is not a session.
+    final session = tokens;
+    if (session != null && isSignedIn && !await session.hasSession) {
+      phone = '';
+      role = null;
+    }
+    if (session != null && isSignedIn && role == UserRole.worker) {
+      unawaited(loadWorkerProfile().catchError((Object _) {}));
+    }
   }
 
   // ---- Session ----
@@ -165,6 +186,60 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Completes a sign-in the server has verified. The server decides the role.
+  Future<void> signInWithSession(AuthSession session) async {
+    await tokens?.set(session.tokens);
+    role = session.role;
+    phone = '+91 ${session.nationalNumber}';
+    if (session.role == UserRole.worker) {
+      // Replace the demo profile with what the server holds for this worker.
+      workerName = session.name.isEmpty ? 'New worker' : session.name;
+      skills = {};
+      primarySkill = null;
+      available = false;
+      allowContactSharing = false;
+    }
+    notifyListeners();
+  }
+
+  /// Loads the worker's skills, availability and contact choice from the
+  /// server. Throws when the server cannot be reached.
+  Future<void> loadWorkerProfile() async {
+    final api = workerApi;
+    if (api is! WorkerProfileApi) return;
+    final profile = await (api as WorkerProfileApi).fetchProfile();
+    if (profile.name.isNotEmpty) workerName = profile.name;
+    skills = profile.skills;
+    if (primarySkill != null && !skills.contains(primarySkill)) {
+      primarySkill = null;
+    }
+    available = profile.available;
+    allowContactSharing = profile.allowContact;
+    notifyListeners();
+  }
+
+  /// Sends the worker's position so businesses nearby can find them. The
+  /// server stores it; searches only ever show a rounded position.
+  Future<void> publishWorkerLocation(double latitude, double longitude) async {
+    final api = workerApi;
+    if (api is! WorkerProfileApi) return;
+    await (api as WorkerProfileApi).updateProfile(
+      latitude: latitude,
+      longitude: longitude,
+    );
+  }
+
+  // Best effort: a failed sync is retried on the next change or sign-in.
+  void _pushProfile({String? name, bool? allowContact}) {
+    final api = workerApi;
+    if (api is! WorkerProfileApi || tokens == null || !isSignedIn) return;
+    unawaited(
+      (api as WorkerProfileApi)
+          .updateProfile(name: name, allowContact: allowContact)
+          .catchError((Object _) {}),
+    );
+  }
+
   /// Stores a number the backend has verified, e.g. `9876543210`.
   void setVerifiedPhone(String nationalNumber) {
     phone = '+91 $nationalNumber';
@@ -175,6 +250,7 @@ class AppState extends ChangeNotifier {
   /// device so the next person using it cannot see them. The language
   /// choice stays.
   void signOut() {
+    unawaited(tokens?.clear());
     phone = '';
     role = null;
     workerName = 'New worker';
@@ -235,6 +311,7 @@ class AppState extends ChangeNotifier {
     if (value.trim().isEmpty) return;
     workerName = value.trim();
     notifyListeners();
+    _pushProfile(name: workerName);
   }
 
   void setSkills(Set<Skill> value) {
@@ -315,6 +392,7 @@ class AppState extends ChangeNotifier {
   void setAllowContactSharing(bool value) {
     allowContactSharing = value;
     notifyListeners();
+    _pushProfile(allowContact: value);
   }
 
   // ---- Business ----
