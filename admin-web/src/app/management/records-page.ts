@@ -7,10 +7,11 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronLeft, lucideChevronRight, lucideRefreshCw, lucideSearch } from '@ng-icons/lucide';
 import { AdminApi, PageResult } from '../core/admin-api';
+import { AuthService } from '../core/auth.service';
 
 interface Column { key: string; label: string; }
 interface Filter { key: string; label: string; options: Array<{ value: string; label: string }>; }
-interface ResourceConfig { title: string; endpoint: string; description: string; columns: Column[]; filters: Filter[]; }
+interface ResourceConfig { title: string; endpoint: string; description: string; columns: Column[]; filters: Filter[]; statusActions?: boolean; writeAction?: string; }
 
 @Component({
   selector: 'app-records-page',
@@ -21,6 +22,8 @@ interface ResourceConfig { title: string; endpoint: string; description: string;
 })
 export class RecordsPage {
   private readonly api = inject(AdminApi);
+  private readonly auth = inject(AuthService);
+  readonly acting = signal('');
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   readonly config = signal<ResourceConfig | null>(null);
@@ -61,6 +64,28 @@ export class RecordsPage {
           : 'Records could not be loaded. Check your access and try again.');
         this.loading.set(false);
       },
+    });
+  }
+
+  canChangeStatus(): boolean {
+    const config = this.config();
+    const user = this.auth.user();
+    if (!config?.statusActions || !user) return false;
+    const permission = `${config.endpoint}.write`;
+    return user.role === 'super_admin' || user.permissions.includes(permission);
+  }
+
+  toggleStatus(item: Record<string, unknown>): void {
+    const config = this.config();
+    const id = String(item['id'] ?? '');
+    if (!config || !id || this.acting()) return;
+    const block = item['accountStatus'] !== 'blocked';
+    const who = String(item['displayName'] ?? item['businessName'] ?? 'this account');
+    if (!window.confirm(`${block ? 'Block' : 'Unblock'} ${who}? ${block ? 'They will be signed out and unable to sign in.' : ''}`)) return;
+    this.acting.set(id);
+    this.api.setAccountStatus(config.endpoint, id, block ? 'blocked' : 'active').subscribe({
+      next: () => { this.acting.set(''); this.load(); },
+      error: () => { this.acting.set(''); this.error.set('The account status could not be changed. Check your access and try again.'); },
     });
   }
 

@@ -117,6 +117,18 @@ export class AdminApi {
     return this.http.get<PageResult<T>>(`${API}/${resource}`, { params, withCredentials: true });
   }
 
+  setAccountStatus(
+    resource: string,
+    id: string,
+    status: 'active' | 'blocked',
+  ): Observable<{ id: string; accountStatus: string }> {
+    return this.http.patch<{ id: string; accountStatus: string }>(
+      `${API}/${resource}/${encodeURIComponent(id)}/status`,
+      { status },
+      { withCredentials: true },
+    );
+  }
+
   createSkill(
     value: Pick<AdminSkill, 'id' | 'names' | 'category' | 'displayOrder'>,
   ): Observable<AdminSkill> {

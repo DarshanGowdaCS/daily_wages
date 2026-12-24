@@ -83,19 +83,12 @@ export class AdminShell {
     },
     { label: 'Payments', path: '/payments', icon: 'lucideCreditCard', permission: 'payments.read' },
     {
-      label: 'App configuration',
-      path: '/app-config',
+      label: 'Plans',
+      path: '/plans',
       icon: 'lucideSettings',
-      permission: 'config.read',
+      permission: 'subscriptions.read',
     },
     { label: 'Audit logs', path: '/audit-logs', icon: 'lucideFileText', permission: 'audit.read' },
-    {
-      label: 'Admin management',
-      path: '/admin-management',
-      icon: 'lucideUsers',
-      permission: 'admins.read',
-    },
-    { label: 'Settings', path: '/settings', icon: 'lucideSettings', permission: 'settings.read' },
   ];
 
   constructor() {

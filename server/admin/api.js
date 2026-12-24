@@ -13,6 +13,7 @@ const {
   verifyTotp,
 } = require("./security");
 const { can, permissionsFor } = require("./permissions");
+const { createAdminRecords } = require("./records");
 
 const PREFIX = "/api/admin/v1";
 const SESSION_MS = 8 * 60 * 60 * 1000;
@@ -590,23 +591,28 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
       [from, to],
     );
     const row = counts.rows[0];
+    const mobile = await records.dashboardMobile(from, to, user);
     return reply(
       res,
       200,
       {
         metrics: [
+          ...mobile.metrics,
           { key: "skills_active", label: "Active skills", value: row.skillsActive },
           { key: "skills_inactive", label: "Inactive skills", value: row.skillsInactive },
           { key: "admins_active", label: "Active administrators", value: row.admins },
           { key: "audit_events", label: "Audit events in period", value: row.auditEvents },
         ],
-        workerGrowth: [],
-        subscriptionRevenue: [],
+        workerGrowth: mobile.workerGrowth,
+        subscriptionRevenue: mobile.subscriptionRevenue,
         recentActivities: recent.rows,
       },
       id,
     );
   }
+
+  const records = createAdminRecords({ pool, now });
+  const helpers = { reply, fail, readBody, writeAudit, pageArgs };
 
   async function handle(req, res, url) {
     const id = correlationId(req);
@@ -892,6 +898,8 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
         return listAudit(url, res, user, id);
       if (req.method === "GET" && url.pathname === `${PREFIX}/dashboard/summary`)
         return dashboardSummary(url, res, user, id);
+      const handled = records.route(req, url, res, user, id, helpers, PREFIX);
+      if (handled) return handled;
       return fail(
         res,
         404,
