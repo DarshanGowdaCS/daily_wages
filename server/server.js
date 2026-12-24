@@ -70,6 +70,7 @@ function createServer(options = {}) {
   const pendingPaymentMs = (options.pendingPaymentSeconds ?? 1800) * 1000;
   const webhookSecret = options.paymentWebhookSecret ?? null;
   const adminApi = options.adminApi ?? null;
+  const allowDevTokens = options.allowDevTokens ?? true;
   const checkoutUrl =
     options.checkoutUrl ??
     ((purchase) => `https://pay.example.invalid/checkout/${purchase.id}`);
@@ -103,6 +104,7 @@ function createServer(options = {}) {
   }
 
   function auth(req) {
+    if (!allowDevTokens) return null;
     const header = req.headers.authorization ?? "";
     if (!header.startsWith("Bearer ")) return null;
     const [role, id, flag] = header.slice(7).split(":");
@@ -654,6 +656,7 @@ if (require.main === module) {
       ttlSeconds: Number(process.env.REQUEST_TTL_SECONDS ?? 120),
       paymentWebhookSecret: process.env.PAYMENT_WEBHOOK_SECRET,
       adminApi,
+      allowDevTokens: process.env.NODE_ENV !== "production",
       log: (line) => console.log(line),
     });
     const port = Number(process.env.PORT ?? 8080);

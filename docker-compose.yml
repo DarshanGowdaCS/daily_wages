@@ -26,6 +26,8 @@ services:
       ADMIN_ENCRYPTION_KEY: ${ADMIN_ENCRYPTION_KEY:?Set ADMIN_ENCRYPTION_KEY in .env (openssl rand -hex 32)}
       HOST: 0.0.0.0
       PORT: "8080"
+    ports:
+      - "127.0.0.1:8080:8080"
 
   admin-web:
     build: ./admin-web

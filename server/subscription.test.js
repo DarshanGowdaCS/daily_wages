@@ -35,6 +35,13 @@ async function start(options = {}) {
   return { app, clock, call, webhook, buy, close: () => app.server.close() };
 }
 
+test('dev tokens are refused when disabled, so nobody can self-grant a plan', async (t) => {
+  const s = await start({ allowDevTokens: false });
+  t.after(s.close);
+  assert.equal((await s.call('GET', '/subscription', { token: 'business:b1:subscribed' })).status, 401);
+  assert.equal((await s.call('POST', '/workers/1/contact', { token: 'business:b1:subscribed' })).status, 401);
+});
+
 test('plans are served to businesses only', async (t) => {
   const s = await start();
   t.after(s.close);
