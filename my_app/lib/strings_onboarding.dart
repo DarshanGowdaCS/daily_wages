@@ -1,4 +1,5 @@
 import 'models.dart';
+import 'strings_find_regional.dart';
 
 Map<AppLanguage, String> _o(
   String en,
@@ -15,9 +16,19 @@ Map<AppLanguage, String> _o(
 };
 
 /// Text for the first-run flow (language, role, number, code, name, photo) in
-/// the five languages offered on the first screen. Marathi, Bengali and
-/// Gujarati fall back to English. Have native speakers review before release.
-final Map<String, Map<AppLanguage, String>> onboardingStrings = {
+/// all eight languages; have native speakers review before release.
+final Map<String, Map<AppLanguage, String>> onboardingStrings = withRegional(
+  _base,
+);
+
+final Map<String, Map<AppLanguage, String>> _base = {
+  'ob_avail_needs_skills': _o(
+    'Add a skill before you go available.',
+    'उपलब्ध होने से पहले कोई हुनर जोड़ें।',
+    'ಲಭ್ಯರಾಗುವ ಮೊದಲು ಒಂದು ಕೌಶಲ್ಯ ಸೇರಿಸಿ.',
+    'கிடைக்கும் நிலைக்கு முன் ஒரு திறமையைச் சேர்க்கவும்.',
+    'అందుబాటులోకి రాకముందు ఒక నైపుణ్యాన్ని జోడించండి.',
+  ),
   'ob_lang_title': _o(
     'Choose your language',
     'अपनी भाषा चुनें',

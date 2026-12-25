@@ -13,9 +13,8 @@ class RolePage extends StatelessWidget {
 
   void _choose(BuildContext context, UserRole role) {
     context.app.setRole(role);
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const LoginPage()));
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const LoginPage()));
   }
 
   @override

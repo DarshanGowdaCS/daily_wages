@@ -278,7 +278,8 @@ class HttpWorkerDirectory implements WorkerDirectory {
     final next = body['nextCursor'];
     return WorkerPage([
       for (final json in body['workers'] as List)
-        if (json is Map<String, Object?>) ?parseWorker(json),
+        if (json is Map<String, Object?>)
+          ?parseWorker(json, resolve: client.absoluteUrl),
     ], nextCursor: next is String && next.isNotEmpty ? next : null);
   }
 
@@ -290,7 +291,11 @@ class HttpWorkerDirectory implements WorkerDirectory {
   }
 
   /// Null when the entry is unusable; one bad entry never fails the page.
-  static AvailableWorker? parseWorker(Map<String, Object?> json) {
+  /// [resolve] turns the server's own `/photos/...` path into a full URL.
+  static AvailableWorker? parseWorker(
+    Map<String, Object?> json, {
+    String Function(String path)? resolve,
+  }) {
     final id = json['id'];
     final name = json['name'];
     final distance = json['distanceKm'];
@@ -304,15 +309,19 @@ class HttpWorkerDirectory implements WorkerDirectory {
     final lat = pos is Map ? pos['latitude'] : null;
     final lng = pos is Map ? pos['longitude'] : null;
     final avatar = json['avatarUrl'];
+    final photo = json['photoUrl'];
+    final avatarUrl = avatar is String && avatar.startsWith('https://')
+        ? avatar
+        : photo is String && photo.startsWith('/photos/') && resolve != null
+        ? resolve(photo)
+        : null;
     return AvailableWorker(
       id: id,
       name: name,
       skill: skills.first,
       otherSkills: skills.skip(1).toList(),
       distanceKm: distance.toDouble(),
-      avatarUrl: avatar is String && avatar.startsWith('https://')
-          ? avatar
-          : null,
+      avatarUrl: avatarUrl,
       availableToday: json['availableToday'] != false,
       allowContact: json['allowContact'] != false,
       approximatePosition: lat is num && lng is num

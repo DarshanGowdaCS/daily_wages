@@ -113,13 +113,17 @@ class _NamePageState extends State<NamePage> {
                 inputFormatters: [LengthLimitingTextInputFormatter(200)],
                 onChanged: (_) => setState(() => _error = null),
                 onSubmitted: (_) => _save(),
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
+                ),
                 decoration: InputDecoration(
                   hintText: context.tr(
                     business ? 'ob_business_name_hint' : 'ob_name_hint',
                   ),
                   errorText:
-                      _error ?? (_tooLong ? context.tr('ob_name_invalid') : null),
+                      _error ??
+                      (_tooLong ? context.tr('ob_name_invalid') : null),
                   errorMaxLines: 3,
                   filled: true,
                   fillColor: Colors.white,

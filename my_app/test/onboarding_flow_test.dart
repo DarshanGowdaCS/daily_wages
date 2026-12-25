@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:my_app/account_api.dart';
 import 'package:my_app/app_state.dart';
 import 'package:my_app/auth_api.dart';
+import 'package:my_app/availability_toggle.dart';
 import 'package:my_app/location_gate.dart';
 import 'package:my_app/main.dart';
 import 'package:my_app/models.dart';
@@ -44,13 +45,15 @@ class _Auth implements AuthApi {
   int verifyCalls = 0;
 
   @override
-  Future<OtpChallenge> requestCode(String nationalNumber, UserRole role) async =>
-      OtpChallenge(
-        id: 'ch1',
-        maskedDestination: '+91 ******3210',
-        expiresAt: DateTime.now().add(const Duration(minutes: 5)),
-        resendAvailableAt: DateTime.now().add(const Duration(seconds: 30)),
-      );
+  Future<OtpChallenge> requestCode(
+    String nationalNumber,
+    UserRole role,
+  ) async => OtpChallenge(
+    id: 'ch1',
+    maskedDestination: '+91 ******3210',
+    expiresAt: DateTime.now().add(const Duration(minutes: 5)),
+    resendAvailableAt: DateTime.now().add(const Duration(seconds: 30)),
+  );
 
   @override
   Future<AuthSession> verifyCode({
@@ -76,10 +79,15 @@ class _Auth implements AuthApi {
   Future<AuthTokens?> refresh(String refreshToken) async => null;
 }
 
-class _Account extends UnavailableAccountApi implements ProfileNameApi {
+class _Account extends UnavailableAccountApi
+    implements ProfileNameApi, ProfileLanguageApi {
   final saved = <String>[];
+  final languages = <String>[];
   bool failSave = false;
   int uploads = 0;
+
+  @override
+  Future<void> saveLanguage(String code) async => languages.add(code);
 
   @override
   Future<void> saveName(String name) async {
@@ -237,7 +245,10 @@ void main() {
       );
       expect(_continueEnabled(tester), isFalse);
 
-      await tester.enterText(find.byKey(const Key('phone_field')), '98a76-5 43210 99');
+      await tester.enterText(
+        find.byKey(const Key('phone_field')),
+        '98a76-5 43210 99',
+      );
       await tester.pump();
       expect(
         tester
@@ -249,7 +260,10 @@ void main() {
       expect(_continueEnabled(tester), isTrue);
 
       // Not an Indian mobile number: cannot continue.
-      await tester.enterText(find.byKey(const Key('phone_field')), '5876543210');
+      await tester.enterText(
+        find.byKey(const Key('phone_field')),
+        '5876543210',
+      );
       await tester.pump();
       expect(_continueEnabled(tester), isFalse);
       expect(find.text('Enter a valid 10-digit mobile number'), findsOneWidget);
@@ -366,7 +380,10 @@ void main() {
       expect(_continueEnabled(tester), isFalse);
       await _typeName(tester, 'a' * 61);
       expect(_continueEnabled(tester), isFalse);
-      expect(find.text('Enter a name using letters (up to 60).'), findsOneWidget);
+      expect(
+        find.text('Enter a name using letters (up to 60).'),
+        findsOneWidget,
+      );
       await _typeName(tester, 'ರವಿ ಕುಮಾರ್');
       expect(_continueEnabled(tester), isTrue);
     });
@@ -458,6 +475,45 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('What work do you need?'), findsOneWidget);
       expect(_state.onboarding, isNull);
+
+      // Later edits reach the server too.
+      _state.setBusinessName('Sri Builders');
+      await tester.pump();
+      expect(_account.saved.last, 'Sri Builders');
+    });
+  });
+
+  group('server sync', () {
+    testWidgets('the chosen language is saved once signed in', (tester) async {
+      await _fresh(tester);
+      await loginFlow(
+        tester,
+        'ನನಗೆ ಕೆಲಸ ಬೇಕು',
+        language: 'ಕನ್ನಡ',
+        code: '472581',
+      );
+      expect(_account.languages, contains('kn'));
+      _state.setLanguage(AppLanguage.marathi);
+      await tester.pump();
+      // Marathi is not stored by the server yet, so nothing is sent.
+      expect(_account.languages.last, 'kn');
+    });
+  });
+
+  group('worker home', () {
+    testWidgets('cannot go available before adding a skill', (tester) async {
+      await _fresh(tester);
+      await loginFlow(tester, 'I Want to Work', code: '472581');
+      await _typeName(tester, 'Ravi');
+      await tapContinue(tester);
+      await tester.tap(find.text('Skip for Now'));
+      await tester.pumpAndSettle();
+
+      expect(_state.available, isFalse);
+      await tester.tap(find.byType(AvailabilityToggle));
+      await tester.pumpAndSettle();
+      expect(_state.available, isFalse);
+      expect(find.text('Add a skill before you go available.'), findsOneWidget);
     });
   });
 }

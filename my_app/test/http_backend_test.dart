@@ -111,6 +111,31 @@ void main() {
       expect(page.workers.last.avatarUrl, isNull);
     });
 
+    test('turns the server photo path into a full URL', () async {
+      reply = {
+        'workers': [
+          {
+            'id': 7,
+            'name': 'Ramesh',
+            'skillIds': ['plumber'],
+            'distanceKm': 2,
+            'photoUrl': '/photos/abc',
+          },
+          {
+            'id': 8,
+            'name': 'Other',
+            'skillIds': ['plumber'],
+            'distanceKm': 2,
+            'photoUrl': 'https://evil.example/x.png',
+          },
+        ],
+      };
+      final page = await HttpWorkerDirectory(client).searchWorkers(query());
+      expect(page.workers.first.avatarUrl, endsWith('/photos/abc'));
+      expect(page.workers.first.avatarUrl, startsWith('http'));
+      expect(page.workers.last.avatarUrl, isNull);
+    });
+
     test('maps status codes to account errors', () async {
       final expected = {
         401: AccountError.sessionExpired,

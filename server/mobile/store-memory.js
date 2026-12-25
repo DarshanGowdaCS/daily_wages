@@ -48,6 +48,7 @@ function createMemoryStore({ workers = [], plans, skillIds, now = Date.now }) {
       listed: w.listed,
       lat: w.lat ?? null,
       lng: w.lng ?? null,
+      photoUrl: w.photoUrl ?? null,
     };
 
   return {

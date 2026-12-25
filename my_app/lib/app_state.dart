@@ -190,6 +190,7 @@ class AppState extends ChangeNotifier {
     language = value;
     languageSelected = true;
     notifyListeners();
+    _syncLanguage();
   }
 
   void setRole(UserRole value) {
@@ -207,6 +208,8 @@ class AppState extends ChangeNotifier {
     await tokens?.set(session.tokens);
     role = session.role;
     phone = '+91 ${session.nationalNumber}';
+    // A new device has no picture until the server tells it.
+    avatarUrl = session.photoUrl;
     // The server has no name for an account that never finished registering.
     onboarding = session.name.isEmpty ? OnboardingStep.name : null;
     if (session.role == UserRole.worker) {
@@ -220,6 +223,7 @@ class AppState extends ChangeNotifier {
       businessName = session.name.isEmpty ? 'My Business' : session.name;
     }
     notifyListeners();
+    _syncLanguage();
   }
 
   /// Saves the name asked for during registration, then moves on to the
@@ -267,6 +271,23 @@ class AppState extends ChangeNotifier {
       latitude: latitude,
       longitude: longitude,
     );
+  }
+
+  // Best effort: a failed sync is retried on the next change or sign-in.
+  void _syncLanguage() {
+    final api = accountApi;
+    final code = serverLanguageCode(language);
+    if (api is! ProfileLanguageApi || code == null) return;
+    if (tokens == null || !isSignedIn) return;
+    unawaited(
+      (api as ProfileLanguageApi).saveLanguage(code).catchError((Object _) {}),
+    );
+  }
+
+  void _syncBusinessName(String name) {
+    final api = accountApi;
+    if (api is! ProfileNameApi || tokens == null || !isSignedIn) return;
+    unawaited((api as ProfileNameApi).saveName(name).catchError((Object _) {}));
   }
 
   // Best effort: a failed sync is retried on the next change or sign-in.
@@ -374,8 +395,9 @@ class AppState extends ChangeNotifier {
 
   /// Shows [value] immediately and rolls back if the backend rejects it.
   /// Returns false when the change failed or another one is in progress.
+  /// A worker with no skills cannot go available: nobody could find them.
   Future<bool> setAvailable(bool value) async {
-    if (availabilityBusy) return false;
+    if (availabilityBusy || (value && skills.isEmpty)) return false;
     final previous = available;
     available = value;
     availabilityBusy = true;
@@ -446,6 +468,7 @@ class AppState extends ChangeNotifier {
     if (value.trim().isEmpty) return;
     businessName = value.trim();
     notifyListeners();
+    if (role == UserRole.business) _syncBusinessName(businessName);
   }
 
   // ---- Business subscription ----

@@ -90,11 +90,7 @@ void main() {
   testWidgets('chosen language is kept for the next login', (tester) async {
     final store = MemorySessionStore();
     await _start(tester, store);
-    await _login(
-      tester,
-      'मुझे काम चाहिए',
-      language: 'हिन्दी',
-    );
+    await _login(tester, 'मुझे काम चाहिए', language: 'हिन्दी');
 
     await tester.pumpWidget(const SizedBox());
     final state = await _start(tester, store);

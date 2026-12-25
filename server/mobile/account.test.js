@@ -177,10 +177,13 @@ test(
     assert.deepEqual(Buffer.from(await served.arrayBuffer()), jpeg);
     const url2 = (await (await putPhoto(again.accessToken, jpeg)).json()).url;
     assert.notEqual(url1, url2);
+    assert.equal((await call("GET", "/me", { token: again.accessToken })).body.photoUrl, url2);
+    assert.equal((await call("GET", "/workers/me", { token: again.accessToken })).body.photoUrl, url2);
     assert.equal((await fetch(base + url1)).status, 404, "a replaced link stops working");
     assert.equal((await fetch(base + "/photos/not-an-id")).status, 404);
     assert.equal((await call("DELETE", "/me/photo", { token: again.accessToken })).status, 204);
     assert.equal((await fetch(base + url2)).status, 404);
+    assert.equal((await call("GET", "/me", { token: again.accessToken })).body.photoUrl, undefined);
     const url3 = (await (await putPhoto(again.accessToken, jpeg)).json()).url;
 
     // --- deletion needs a fresh code and a one-time proof ---

@@ -232,6 +232,7 @@ function createServer(options = {}) {
     allowContact: w.allowContact,
     latitude: w.lat,
     longitude: w.lng,
+    photoUrl: w.photoUrl ?? null,
   });
 
   function readRaw(req) {
@@ -499,6 +500,7 @@ function createServer(options = {}) {
         workers: page.map((w) => ({
           id: w.id,
           name: w.name,
+          photoUrl: w.photoUrl ?? null,
           skillIds: w.skills,
           distanceKm: Math.round(w.distance * 10) / 10,
           availableToday: true,

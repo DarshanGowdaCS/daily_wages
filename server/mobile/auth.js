@@ -37,6 +37,7 @@ function createMobileAuth({ pool, otpProvider, secret, now = Date.now, log = () 
       language: row.language,
     };
     if (row.worker_id != null) out.workerId = Number(row.worker_id);
+    if (row.photo_id) out.photoUrl = `/photos/${row.photo_id}`;
     return out;
   }
 
@@ -213,7 +214,9 @@ function createMobileAuth({ pool, otpProvider, secret, now = Date.now, log = () 
 
       let user = (
         await c.query(
-          `SELECT u.*, w.id AS worker_id FROM mobile_users u
+          `SELECT u.*, w.id AS worker_id,
+                  (SELECT p.photo_id FROM mobile_photos p WHERE p.user_id = u.id) AS photo_id
+           FROM mobile_users u
            LEFT JOIN workers w ON w.user_id = u.id WHERE u.phone = $1 FOR UPDATE OF u`,
           [ch.phone],
         )
@@ -282,7 +285,9 @@ function createMobileAuth({ pool, otpProvider, secret, now = Date.now, log = () 
         return { status: 401, body: { error: "unauthorized" } };
       }
       const owner = await c.query(
-        `SELECT u.*, w.id AS worker_id FROM mobile_users u
+        `SELECT u.*, w.id AS worker_id,
+                (SELECT p.photo_id FROM mobile_photos p WHERE p.user_id = u.id) AS photo_id
+         FROM mobile_users u
          LEFT JOIN workers w ON w.user_id = u.id WHERE u.id = $1`,
         [s.user_id],
       );

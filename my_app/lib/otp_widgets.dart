@@ -101,6 +101,7 @@ class OtpPanel extends StatefulWidget {
 
   /// Open the keyboard when the panel appears.
   final bool autofocus;
+
   /// Throws [AccountApiException] when the code is rejected.
   final Future<void> Function(String otp) onVerify;
   final Future<OtpChallenge> Function(String challengeId) onResend;

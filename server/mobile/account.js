@@ -15,7 +15,9 @@ function createMobileAccount({ pool, auth, log = () => {} }) {
 
   async function currentUser(userId) {
     const { rows } = await pool.query(
-      `SELECT u.*, w.id AS worker_id FROM mobile_users u
+      `SELECT u.*, w.id AS worker_id,
+              (SELECT p.photo_id FROM mobile_photos p WHERE p.user_id = u.id) AS photo_id
+       FROM mobile_users u
        LEFT JOIN workers w ON w.user_id = u.id WHERE u.id = $1 AND u.status = 'active'`,
       [userId],
     );
@@ -58,7 +60,17 @@ function createMobileAccount({ pool, auth, log = () => {} }) {
         const w = await c.query("SELECT id FROM workers WHERE user_id = $1", [session.userId]);
         workerId = w.rows[0]?.id ?? null;
       }
-      return { status: 200, body: auth.userView({ ...rows[0], worker_id: workerId }) };
+      const photo = await c.query("SELECT photo_id FROM mobile_photos WHERE user_id = $1", [
+        session.userId,
+      ]);
+      return {
+        status: 200,
+        body: auth.userView({
+          ...rows[0],
+          worker_id: workerId,
+          photo_id: photo.rows[0]?.photo_id,
+        }),
+      };
     });
   }
 

@@ -37,9 +37,8 @@ class _LanguagePageState extends State<LanguagePage> {
   void _continue() {
     // Saves the default too when the user never tapped a card.
     context.app.setLanguage(_selected);
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const RolePage()));
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const RolePage()));
   }
 
   @override
@@ -47,7 +46,12 @@ class _LanguagePageState extends State<LanguagePage> {
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(kSpaceL, kSpaceXL, kSpaceL, kSpaceL),
+          padding: const EdgeInsets.fromLTRB(
+            kSpaceL,
+            kSpaceXL,
+            kSpaceL,
+            kSpaceL,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -144,10 +148,7 @@ class _LanguageCard extends StatelessWidget {
                         if (language.latin.isNotEmpty)
                           Text(
                             language.latin,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              color: kMuted,
-                            ),
+                            style: const TextStyle(fontSize: 14, color: kMuted),
                           ),
                       ],
                     ),

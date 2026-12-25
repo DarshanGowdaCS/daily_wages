@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'models.dart';
+
 /// Why an account request failed. The UI shows a localized message per kind.
 enum AccountError {
   /// No backend is connected for this operation.
@@ -103,6 +105,21 @@ class DeletionReceipt {
 abstract class ProfileNameApi {
   Future<void> saveName(String name);
 }
+
+/// Saves the chosen language. [AppState] checks for it with `is`.
+abstract class ProfileLanguageApi {
+  Future<void> saveLanguage(String code);
+}
+
+/// The code the server stores, or null for languages it does not support yet.
+String? serverLanguageCode(AppLanguage language) => switch (language) {
+  AppLanguage.english => 'en',
+  AppLanguage.hindi => 'hi',
+  AppLanguage.kannada => 'kn',
+  AppLanguage.tamil => 'ta',
+  AppLanguage.telugu => 'te',
+  _ => null,
+};
 
 enum PrivacyRequestType { access, correction, grievance }
 

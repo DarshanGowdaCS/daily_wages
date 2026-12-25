@@ -132,7 +132,9 @@ class _LoginPageState extends State<LoginPage> {
                       enabled: !_busy,
                       keyboardType: TextInputType.phone,
                       textInputAction: TextInputAction.done,
-                      autofillHints: const [AutofillHints.telephoneNumberNational],
+                      autofillHints: const [
+                        AutofillHints.telephoneNumberNational,
+                      ],
                       inputFormatters: [
                         FilteringTextInputFormatter.digitsOnly,
                         LengthLimitingTextInputFormatter(10),

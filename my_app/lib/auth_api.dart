@@ -13,6 +13,7 @@ class AuthSession {
     required this.nationalNumber,
     required this.name,
     this.language,
+    this.photoUrl,
   });
 
   final AuthTokens tokens;
@@ -22,6 +23,9 @@ class AuthSession {
   final String nationalNumber;
   final String name;
   final String? language;
+
+  /// Full URL of the profile picture, when the account has one.
+  final String? photoUrl;
 }
 
 /// Short-lived access token plus a rotating refresh token. Kept only in secure
@@ -257,6 +261,7 @@ class HttpAuthApi implements AuthApi {
       throw const AccountApiException(AccountError.failed);
     }
     final phone = '${user['phone']}';
+    final photo = user['photoUrl'];
     final role = switch (user['role']) {
       'worker' => UserRole.worker,
       'business' => UserRole.business,
@@ -271,6 +276,9 @@ class HttpAuthApi implements AuthApi {
       nationalNumber: phone.substring(3),
       name: user['name'] is String ? user['name'] as String : '',
       language: user['language'] is String ? user['language'] as String : null,
+      photoUrl: photo is String && photo.startsWith('/photos/')
+          ? client.absoluteUrl(photo)
+          : null,
     );
   }
 
@@ -291,7 +299,8 @@ class HttpAuthApi implements AuthApi {
 /// Account operations backed by the server: sign-out, phone change and
 /// deletion. Photos, consent records and privacy requests stay unavailable
 /// until the server provides them.
-class HttpAccountApi extends UnavailableAccountApi implements ProfileNameApi {
+class HttpAccountApi extends UnavailableAccountApi
+    implements ProfileNameApi, ProfileLanguageApi {
   const HttpAccountApi(this.client, this.tokens);
 
   final BackendClient client;
@@ -300,6 +309,12 @@ class HttpAccountApi extends UnavailableAccountApi implements ProfileNameApi {
   @override
   Future<void> saveName(String name) async {
     final res = await client.send('PATCH', '/me', json: {'name': name});
+    if (res.status != 200) throw _fail(res.status, res.body);
+  }
+
+  @override
+  Future<void> saveLanguage(String code) async {
+    final res = await client.send('PATCH', '/me', json: {'language': code});
     if (res.status != 200) throw _fail(res.status, res.body);
   }
 

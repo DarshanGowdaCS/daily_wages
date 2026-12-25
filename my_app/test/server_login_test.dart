@@ -44,6 +44,7 @@ class _FakeAuth implements AuthApi {
   String? language;
   // An existing worker has a name; a new one does not.
   String userName = 'Ravi';
+  String? photoUrl;
   Object? verifyError;
   AuthTokens? refreshTo;
   var refreshCalls = 0;
@@ -75,6 +76,7 @@ class _FakeAuth implements AuthApi {
       role: UserRole.worker,
       nationalNumber: '9876543210',
       name: userName,
+      photoUrl: photoUrl,
     );
   }
 
@@ -125,12 +127,12 @@ void main() {
     late MemoryTokenStore tokenStore;
     late AppState state;
 
-    Future<void> start(WidgetTester tester) async {
+    Future<void> start(WidgetTester tester, {String? photoUrl}) async {
       locationAccess = _Location();
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.5;
       addTearDown(tester.view.reset);
-      auth = _FakeAuth();
+      auth = _FakeAuth()..photoUrl = photoUrl;
       worker = _FakeWorker();
       tokenStore = MemoryTokenStore();
       state = AppState(
@@ -176,6 +178,15 @@ void main() {
       expect(state.onboarding, isNull);
       expect(find.text('Available for Work'), findsOneWidget);
       expect(find.text("What's Your Name?"), findsNothing);
+    });
+
+    testWidgets('a picture saved on another device is restored', (
+      tester,
+    ) async {
+      await start(tester, photoUrl: 'https://example.test/photos/abc');
+      state.setAvatarUrl('https://example.test/stale.png');
+      await submitCode(tester, '472581');
+      expect(state.avatarUrl, 'https://example.test/photos/abc');
     });
 
     testWidgets('a wrong code shows an error and does not sign in', (

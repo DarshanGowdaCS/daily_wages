@@ -7,6 +7,7 @@ const WORKER_COLUMNS = `
   w.id, u.display_name AS name, u.phone, w.available,
   w.allow_contact AS "allowContact", w.listed,
   w.latitude AS lat, w.longitude AS lng,
+  (SELECT '/photos/' || p.photo_id FROM mobile_photos p WHERE p.user_id = w.user_id) AS "photoUrl",
   array(SELECT ws.skill_id FROM worker_skills ws WHERE ws.worker_id = w.id ORDER BY ws.skill_id) AS skills`;
 
 const PURCHASE_COLUMNS = `

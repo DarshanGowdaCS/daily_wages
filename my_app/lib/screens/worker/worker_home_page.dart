@@ -16,6 +16,28 @@ class WorkerHomePage extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     final message = context.tr('availability_failed');
     final retry = context.tr('retry');
+    if (value && app.skills.isEmpty) {
+      final navigator = Navigator.of(context);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text(
+              context.tr('ob_avail_needs_skills'),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            ),
+            action: SnackBarAction(
+              label: context.tr('add_skills'),
+              textColor: Colors.white,
+              onPressed: () => navigator.push(
+                MaterialPageRoute<void>(builder: (_) => const SkillsPage()),
+              ),
+            ),
+          ),
+        );
+      return;
+    }
     if (await app.setAvailable(value) || app.availabilityBusy) return;
     messenger
       ..hideCurrentSnackBar()
