@@ -7,7 +7,7 @@ set -u
 cd "$(dirname "$0")/.."
 
 A='ka'; B='am'; C='no'; D='w'
-RE="${A}${B}[ _-]?${C}${D}|${A}${B}_?${C}${D}"
+RE="${A}${B}[ _-]?${C}${D}|${A}${B}n${D}"
 NAME_RE="${A}${B}"
 hits=0
 

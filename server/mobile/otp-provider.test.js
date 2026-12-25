@@ -19,12 +19,12 @@ test("the aws provider needs its region, sender and a template with a code", () 
     createOtpProvider({
       OTP_PROVIDER: "aws",
       AWS_REGION: "ap-south-1",
-      SMS_ORIGINATION_IDENTITY: "KAAMNW",
+      SMS_ORIGINATION_IDENTITY: "ZLUDO",
       OTP_MESSAGE_TEMPLATE: "no placeholder",
     }),
   );
   assert.equal(
-    createOtpProvider({ OTP_PROVIDER: "aws", AWS_REGION: "ap-south-1", SMS_ORIGINATION_IDENTITY: "KAAMNW" }).name,
+    createOtpProvider({ OTP_PROVIDER: "aws", AWS_REGION: "ap-south-1", SMS_ORIGINATION_IDENTITY: "ZLUDO" }).name,
     "aws",
   );
 });
@@ -37,7 +37,7 @@ test("the app hash makes the SMS readable by Android autofill", () => {
     "<#> 472581 is your Zludo verification code.\nFA+9qCX9VSu",
   );
   assert.throws(() => buildOtpMessage("x".repeat(140) + "{code}", "1", "FA+9qCX9VSu"));
-  const base = { OTP_PROVIDER: "aws", AWS_REGION: "ap-south-1", SMS_ORIGINATION_IDENTITY: "KAAMNW" };
+  const base = { OTP_PROVIDER: "aws", AWS_REGION: "ap-south-1", SMS_ORIGINATION_IDENTITY: "ZLUDO" };
   assert.throws(() => createOtpProvider({ ...base, OTP_APP_HASH: "short" }));
   assert.equal(createOtpProvider({ ...base, OTP_APP_HASH: "FA+9qCX9VSu" }).name, "aws");
 });
