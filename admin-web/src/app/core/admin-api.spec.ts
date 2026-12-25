@@ -69,6 +69,19 @@ describe('AdminApi', () => {
     req.flush({ id: 'electrician', isActive: false });
   });
 
+  it('uploads a skill image as the raw file with its own type', () => {
+    const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'a.png', {
+      type: 'image/png',
+    });
+    api.uploadSkillImage('electrician', file).subscribe();
+    const req = http.expectOne('/api/admin/v1/skills/electrician/image');
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toBe(file);
+    expect(req.request.headers.get('Content-Type')).toBe('image/png');
+    expect(req.request.withCredentials).toBe(true);
+    req.flush({ skillId: 'electrician', hasImage: true });
+  });
+
   it('creates and updates plans through the plans endpoints', () => {
     api
       .createPlan({

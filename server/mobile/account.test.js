@@ -1,23 +1,21 @@
 "use strict";
-// Runs only when KAAMNOW_TEST_DATABASE_URL points at a throwaway PostgreSQL database.
+// Runs only when ZLUDO_TEST_MONGODB_URI points at a throwaway MongoDB database.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const { createServer } = require("../server");
-const { createAdminPool } = require("../admin/database");
-const { migrate } = require("../admin/migrate");
-const { createPostgresStore } = require("./store-pg");
+const { openTestDatabase, testUri } = require("../mongo/test-support");
+const { createMongoStore } = require("./store-mongo");
 const { createMobileAuth } = require("./auth");
 const { createMobileAccount } = require("./account");
 
-const databaseUrl = process.env.KAAMNOW_TEST_DATABASE_URL;
 
 test(
-  "PostgreSQL account lifecycle: profile, phone change and deletion",
-  { skip: !databaseUrl },
+  "MongoDB account lifecycle: profile, phone change and deletion",
+  { skip: !testUri },
   async (t) => {
-    const pool = createAdminPool({ DATABASE_URL: databaseUrl, DATABASE_POOL_SIZE: "4" });
-    await migrate(pool);
+    const database = await openTestDatabase();
+    const { client, db, media } = database;
     const clock = { t: Date.now() };
     const now = () => clock.t;
     const codes = new Map();
@@ -29,9 +27,9 @@ test(
         sent.push(phone);
       },
     };
-    const store = createPostgresStore({ pool, now });
-    const mobileAuth = createMobileAuth({ pool, otpProvider, secret: crypto.randomBytes(32), now });
-    const mobileAccount = createMobileAccount({ pool, auth: mobileAuth });
+    const store = createMongoStore({ client, db, now });
+    const mobileAuth = createMobileAuth({ client, db, otpProvider, secret: crypto.randomBytes(32), now });
+    const mobileAccount = createMobileAccount({ db, auth: mobileAuth, media });
     const { server } = createServer({
       store,
       mobileAuth,
@@ -43,7 +41,7 @@ test(
     const base = `http://127.0.0.1:${server.address().port}`;
     t.after(async () => {
       await new Promise((r) => server.close(r));
-      await pool.end();
+      await database.close();
     });
 
     const call = async (method, path, { token, body } = {}) => {
@@ -228,20 +226,18 @@ test(
     );
     assert.equal((await call("GET", "/me", { token: again.accessToken })).status, 401);
 
-    const row = (await pool.query("SELECT * FROM mobile_users WHERE id = $1", [again.user.id])).rows[0];
+    const row = await db.collection("mobile_users").findOne({ _id: again.user.id });
     assert.equal(row.status, "deleted");
-    assert.equal(row.phone, null);
+    assert.equal(row.phone, undefined);
     assert.equal(row.display_name, "");
-    const worker = (await pool.query("SELECT * FROM workers WHERE user_id = $1", [again.user.id])).rows[0];
+    const worker = await db.collection("workers").findOne({ user_id: again.user.id });
     assert.equal(worker.listed, false);
-    assert.equal(worker.latitude, null);
-    assert.equal(
-      (await pool.query("SELECT count(*)::int AS n FROM worker_skills WHERE worker_id = $1", [worker.id])).rows[0].n,
-      0,
-    );
-    const record = (await pool.query("SELECT * FROM account_deletions WHERE user_id = $1", [again.user.id])).rows[0];
-    assert.equal(record.id, gone.body.reference);
+    assert.equal(worker.location, undefined);
+    assert.equal(worker.skills.length, 0);
+    const record = await db.collection("account_deletions").findOne({ user_id: again.user.id });
+    assert.equal(record._id, gone.body.reference);
     assert.ok(record.completed_at);
+    assert.equal(await db.collection("media_assets").countDocuments({ owner_id: again.user.id }), 0);
 
     // The number is free again and starts a brand-new account.
     clock.t += 60_000;

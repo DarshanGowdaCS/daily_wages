@@ -2,14 +2,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:my_app/account_api.dart';
-import 'package:my_app/app_state.dart';
-import 'package:my_app/auth_api.dart';
-import 'package:my_app/location_gate.dart';
-import 'package:my_app/main.dart';
-import 'package:my_app/models.dart';
-import 'package:my_app/session_store.dart';
-import 'package:my_app/worker_api.dart';
+import 'package:zludo/account_api.dart';
+import 'package:zludo/app_state.dart';
+import 'package:zludo/auth_api.dart';
+import 'package:zludo/location_gate.dart';
+import 'package:zludo/main.dart';
+import 'package:zludo/models.dart';
+import 'package:zludo/session_store.dart';
+import 'package:zludo/worker_api.dart';
 
 import 'login_helpers.dart';
 
@@ -142,7 +142,7 @@ void main() {
         workerApi: worker,
       );
       await state.restore();
-      await tester.pumpWidget(KaamNowApp(state: state));
+      await tester.pumpWidget(ZludoApp(state: state));
       await tester.pumpAndSettle();
       await tapContinue(tester);
       await tester.tap(find.text('I Want to Work'));

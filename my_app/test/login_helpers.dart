@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:my_app/screens/language_page.dart';
-import 'package:my_app/screens/onboarding_pages.dart';
+import 'package:zludo/screens/language_page.dart';
+import 'package:zludo/screens/onboarding_pages.dart';
 
 /// Taps the big primary button (Continue) on the current onboarding screen.
 Future<void> tapContinue(WidgetTester tester) async {

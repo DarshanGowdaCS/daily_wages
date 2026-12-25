@@ -12,7 +12,7 @@ export const adminInterceptor: HttpInterceptorFn = (request, next) => {
   let headers = request.headers.set('X-Requested-With', 'XMLHttpRequest');
   if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
     const cookieName =
-      document.location.protocol === 'https:' ? '__Host-kaamnow_csrf' : 'kaamnow_csrf';
+      document.location.protocol === 'https:' ? '__Host-zludo_csrf' : 'zludo_csrf';
     const token = document.cookie
       .split(';')
       .map((part) => part.trim())

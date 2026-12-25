@@ -9,7 +9,7 @@ abstract class SessionStore {
 }
 
 class PrefsSessionStore implements SessionStore {
-  static const _key = 'kaamnow_session';
+  static const _key = 'zludo_session';
 
   @override
   Future<Map<String, Object?>?> load() async {

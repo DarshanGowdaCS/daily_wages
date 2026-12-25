@@ -58,6 +58,8 @@ export interface AdminSkill {
   displayOrder: number;
   isActive: boolean;
   mobileSupported: boolean;
+  hasImage?: boolean;
+  imageVersion?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -157,6 +159,19 @@ export class AdminApi {
     return this.http.patch<AdminSkill>(`${API}/skills/${encodeURIComponent(id)}`, value, {
       withCredentials: true,
     });
+  }
+
+  skillImageUrl(id: string, version?: string | null): string {
+    const url = `${API}/skills/${encodeURIComponent(id)}/image`;
+    return version ? `${url}?v=${encodeURIComponent(version)}` : url;
+  }
+
+  uploadSkillImage(id: string, file: File): Observable<{ skillId: string; hasImage: boolean }> {
+    return this.http.put<{ skillId: string; hasImage: boolean }>(
+      `${API}/skills/${encodeURIComponent(id)}/image`,
+      file,
+      { headers: { 'Content-Type': file.type }, withCredentials: true },
+    );
   }
 
   createPlan(

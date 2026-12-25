@@ -1,55 +1,71 @@
 "use strict";
-// Runs only when KAAMNOW_TEST_DATABASE_URL points at a throwaway PostgreSQL database.
+// Runs only when ZLUDO_TEST_MONGODB_URI points at a throwaway MongoDB database.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const { createServer } = require("../server");
 const { createAdminApi } = require("./api");
-const { migrate } = require("./migrate");
-const { createAdminPool } = require("./database");
+const { openTestDatabase, testUri } = require("../mongo/test-support");
+const { nextId } = require("../mongo/db");
 const { encryptMfaSecret, hashPassword, newMfaSecret, totp } = require("./security");
 
-const databaseUrl = process.env.KAAMNOW_TEST_DATABASE_URL;
 
 test(
   "admin records: workers, businesses, subscriptions, payments, plans, blocking, audit",
-  { skip: !databaseUrl },
+  { skip: !testUri },
   async (t) => {
-    const keyHex = process.env.KAAMNOW_TEST_ENCRYPTION_KEY;
+    const keyHex = process.env.ZLUDO_TEST_ENCRYPTION_KEY;
     assert.match(keyHex ?? "", /^[a-f\d]{64}$/i);
     const env = { NODE_ENV: "test", ADMIN_ORIGIN: "http://127.0.0.1:4210", ADMIN_ENCRYPTION_KEY: keyHex };
-    const pool = createAdminPool({ DATABASE_URL: databaseUrl, DATABASE_POOL_SIZE: "4" });
-    await migrate(pool);
+    const database = await openTestDatabase();
+    const { client, db, media } = database;
+    const days = (n) => n * 86_400_000;
     const secret = newMfaSecret();
     const adminId = crypto.randomUUID();
     const email = `records-${adminId}@example.test`;
     const password = "A-long-test-password-93";
-    const makeAdmin = async (id, mail, role) =>
-      pool.query(
-        `INSERT INTO admin_users(id,email,display_name,role,permissions,password_hash,mfa_secret_encrypted)
-         VALUES($1,$2,'Records Test',$3,'{}',$4,$5)`,
-        [id, mail, role, await hashPassword(password), encryptMfaSecret(secret, Buffer.from(keyHex, "hex"))],
-      );
+    const makeAdmin = async (id, mail, role) => {
+      const stamp = new Date();
+      return db.collection("admin_users").insertOne({
+        _id: id,
+        email: mail,
+        display_name: "Records Test",
+        role,
+        permissions: [],
+        password_hash: await hashPassword(password),
+        mfa_secret_encrypted: encryptMfaSecret(secret, Buffer.from(keyHex, "hex")),
+        is_active: true,
+        failed_login_count: 0,
+        locked_until: null,
+        last_login_at: null,
+        created_at: stamp,
+        updated_at: stamp,
+      });
+    };
     await makeAdmin(adminId, email, "super_admin");
     const supportId = crypto.randomUUID();
     const supportEmail = `support-${supportId}@example.test`;
     await makeAdmin(supportId, supportEmail, "support_admin");
 
-    const { server } = createServer({ adminApi: createAdminApi({ pool, env }) });
+    const { server } = createServer({ adminApi: createAdminApi({ client, db, media, env }) });
     await new Promise((r) => server.listen(0, "127.0.0.1", r));
     const base = `http://127.0.0.1:${server.address().port}`;
     const tag = crypto.randomBytes(3).toString("hex");
     const created = { users: [], plans: [] };
     t.after(async () => {
       await new Promise((r) => server.close(r));
-      await pool.query("UPDATE admin_sessions SET revoked_at = now() WHERE admin_id = ANY($1)", [[adminId, supportId]]);
-      await pool.query("UPDATE admin_users SET is_active = false WHERE id = ANY($1)", [[adminId, supportId]]);
-      await pool.query("DELETE FROM contact_events WHERE subscription_id IN (SELECT id FROM subscriptions WHERE business_id = ANY($1))", [created.users]);
-      await pool.query("DELETE FROM subscriptions WHERE business_id = ANY($1)", [created.users]);
-      await pool.query("DELETE FROM purchases WHERE business_id = ANY($1)", [created.users]);
-      await pool.query("DELETE FROM mobile_users WHERE id = ANY($1)", [created.users]);
-      await pool.query("DELETE FROM subscription_plans WHERE id = ANY($1)", [created.plans]);
-      await pool.end();
+      await db.collection("admin_sessions").updateMany({ admin_id: { $in: [adminId, supportId] } }, { $set: { revoked_at: new Date() } });
+      await db.collection("admin_users").updateMany({ _id: { $in: [adminId, supportId] } }, { $set: { is_active: false } });
+      const subs = await db.collection("subscriptions").find({ business_id: { $in: created.users } }).toArray();
+      await db.collection("contact_events").deleteMany({ subscription_id: { $in: subs.map((x) => x._id) } });
+      await db.collection("subscriptions").deleteMany({ business_id: { $in: created.users } });
+      await db.collection("purchases").deleteMany({ business_id: { $in: created.users } });
+      await db.collection("workers").deleteMany({ user_id: { $in: created.users } });
+      await db.collection("businesses").deleteMany({ user_id: { $in: created.users } });
+      await db.collection("mobile_sessions").deleteMany({ user_id: { $in: created.users } });
+      await db.collection("mobile_users").deleteMany({ _id: { $in: created.users } });
+      await db.collection("subscription_plans").deleteMany({ _id: { $in: created.plans } });
+      await database.close();
     });
 
     const login = async (mail) => {
@@ -67,7 +83,7 @@ test(
       });
       assert.equal(v.status, 200);
       const cookies = v.headers.getSetCookie().map((c) => c.split(";")[0]);
-      const csrf = cookies.find((c) => c.startsWith("kaamnow_csrf=")).slice("kaamnow_csrf=".length);
+      const csrf = cookies.find((c) => c.startsWith("zludo_csrf=")).slice("zludo_csrf=".length);
       return async (method, path, body) => {
         const res = await fetch(base + "/api/admin/v1" + path, {
           method,
@@ -90,23 +106,53 @@ test(
     const bizUser = crypto.randomUUID();
     created.users.push(workerUser, bizUser);
     const workerPhone = phone();
-    await pool.query("INSERT INTO mobile_users(id, phone, role, display_name) VALUES($1,$2,'worker',$3)", [workerUser, workerPhone, `Zed${tag}`]);
-    const w = await pool.query("INSERT INTO workers(user_id, available, latitude, longitude) VALUES($1,true,12.97161,77.59461) RETURNING id", [workerUser]);
-    await pool.query("INSERT INTO worker_skills(worker_id, skill_id) SELECT $1, id FROM skills ORDER BY display_order LIMIT 1", [w.rows[0].id]);
-    await pool.query("INSERT INTO mobile_users(id, phone, role, display_name) VALUES($1,$2,'business',$3)", [bizUser, phone(), `Biz${tag}`]);
-    await pool.query("INSERT INTO businesses(user_id, business_name) VALUES($1,$2)", [bizUser, `Acme ${tag}`]);
-    const purchase = crypto.randomUUID();
     const ts = new Date();
-    await pool.query(
-      `INSERT INTO purchases(id,business_id,plan_id,plan_name,duration_days,amount_inr,status,idempotency_key,created_at,settled_at)
-       VALUES($1,$2,'monthly','Monthly',30,199,'paid','key-${tag}-1',$3,$3)`,
-      [purchase, bizUser, ts],
-    );
-    await pool.query(
-      `INSERT INTO subscriptions(business_id,purchase_id,plan_id,plan_name,price_inr,duration_days,starts_at,expires_at)
-       VALUES($1,$2,'monthly','Monthly',199,30,$3,$3::timestamptz + interval '30 days')`,
-      [bizUser, purchase, ts],
-    );
+    const user = (id, number, role, name) => ({ _id: id, phone: number, role, display_name: name, language: "en", status: "active", created_at: ts, updated_at: ts });
+    await db.collection("mobile_users").insertMany([
+      user(workerUser, workerPhone, "worker", `Zed${tag}`),
+      user(bizUser, phone(), "business", `Biz${tag}`),
+    ]);
+    const firstSkill = await db.collection("skills").find().sort({ display_order: 1 }).limit(1).next();
+    const workerId = await nextId(db, "workers");
+    await db.collection("workers").insertOne({
+      _id: workerId,
+      user_id: workerUser,
+      available: true,
+      listed: true,
+      allow_contact: false,
+      location: { type: "Point", coordinates: [77.59461, 12.97161] },
+      skills: [firstSkill._id],
+      created_at: ts,
+      updated_at: ts,
+    });
+    await db.collection("businesses").insertOne({ _id: bizUser, user_id: bizUser, business_name: `Acme ${tag}`, address: "", created_at: ts, updated_at: ts });
+    const purchase = crypto.randomUUID();
+    await db.collection("purchases").insertOne({
+      _id: purchase,
+      business_id: bizUser,
+      plan_id: "monthly",
+      plan_name: "Monthly",
+      duration_days: 30,
+      amount_inr: 199,
+      status: "paid",
+      idempotency_key: `key-${tag}-1`,
+      created_at: ts,
+      settled_at: ts,
+    });
+    await db.collection("subscriptions").insertOne({
+      _id: await nextId(db, "subscriptions"),
+      business_id: bizUser,
+      purchase_id: purchase,
+      plan_id: "monthly",
+      plan_name: "Monthly",
+      price_inr: 199,
+      duration_days: 30,
+      contact_limit: null,
+      contacted_count: 0,
+      starts_at: ts,
+      expires_at: new Date(ts.getTime() + days(30)),
+      created_at: ts,
+    });
 
     // Workers: masked phone, coarse region, search, filters.
     const workers = await admin("GET", `/workers?search=Zed${tag}`);
@@ -134,19 +180,24 @@ test(
     assert.equal(pays[0].amountInr, 199);
 
     // Block: revokes sessions, audited; unblock restores. Bad input rejected.
-    await pool.query(
-      "INSERT INTO mobile_sessions(id,user_id,access_hash,refresh_hash,access_expires_at,refresh_expires_at) VALUES($1,$2,$3,$4,now()+interval '1 hour',now()+interval '1 day')",
-      [crypto.randomUUID(), workerUser, crypto.randomBytes(32).toString("hex"), crypto.randomBytes(32).toString("hex")],
-    );
+    await db.collection("mobile_sessions").insertOne({
+      _id: crypto.randomUUID(),
+      user_id: workerUser,
+      access_hash: crypto.randomBytes(32).toString("hex"),
+      refresh_hash: crypto.randomBytes(32).toString("hex"),
+      created_at: new Date(),
+      access_expires_at: new Date(Date.now() + 3_600_000),
+      refresh_expires_at: new Date(Date.now() + days(1)),
+      revoked_at: null,
+    });
     assert.equal((await admin("PATCH", `/workers/${workerUser}/status`, { status: "deleted" })).status, 400);
     assert.equal((await admin("PATCH", `/businesses/${workerUser}/status`, { status: "blocked" })).status, 404);
     assert.equal((await admin("PATCH", `/workers/${workerUser}/status`, { status: "blocked", reason: "abuse report" })).status, 200);
     assert.equal((await admin("GET", `/workers?search=Zed${tag}&accountStatus=blocked`)).body.total, 1);
-    const live = await pool.query("SELECT count(*)::int AS n FROM mobile_sessions WHERE user_id = $1 AND revoked_at IS NULL", [workerUser]);
-    assert.equal(live.rows[0].n, 0);
+    assert.equal(await db.collection("mobile_sessions").countDocuments({ user_id: workerUser, revoked_at: null }), 0);
     assert.equal((await admin("PATCH", `/workers/${workerUser}/status`, { status: "active" })).status, 200);
-    const audits = await pool.query("SELECT action FROM admin_audit_events WHERE target_id = $1 ORDER BY id", [workerUser]);
-    assert.deepEqual(audits.rows.map((r) => r.action), ["worker.blocked", "worker.unblocked"]);
+    const audits = await db.collection("admin_audit_events").find({ target_id: workerUser }).sort({ _id: 1 }).toArray();
+    assert.deepEqual(audits.map((r) => r.action), ["worker.blocked", "worker.unblocked"]);
 
     // Plans: create, validate, update, single recommended plan, audited.
     const planId = `test_${tag}`;
@@ -163,10 +214,17 @@ test(
     assert.equal((await admin("PATCH", "/plans/missing_plan", { priceInr: 5 })).status, 404);
     const planList = (await admin("GET", "/plans?limit=100")).body.items;
     assert.equal(planList.filter((p) => p.recommended).length, 1);
+    const searchedPlans = (await admin("GET", `/plans?search=${planId.toUpperCase()}&status=active`)).body;
+    assert.deepEqual(searchedPlans.items.map((p) => p.id), [planId]);
+    assert.equal(searchedPlans.total, 1);
+    const inactivePlans = (await admin("GET", `/plans?search=${planId}&status=inactive`)).body;
+    assert.equal(inactivePlans.total, 0);
+    const literalWildcard = (await admin("GET", "/plans?search=%25")).body;
+    assert.equal(literalWildcard.total, 0);
     // existing purchases keep their original terms
-    assert.equal((await pool.query("SELECT amount_inr FROM purchases WHERE id = $1", [purchase])).rows[0].amount_inr, 199);
-    const planAudit = await pool.query("SELECT action FROM admin_audit_events WHERE target_id = $1 ORDER BY id", [planId]);
-    assert.deepEqual(planAudit.rows.map((r) => r.action), ["plan.created", "plan.updated"]);
+    assert.equal((await db.collection("purchases").findOne({ _id: purchase })).amount_inr, 199);
+    const planAudit = await db.collection("admin_audit_events").find({ target_id: planId }).sort({ _id: 1 }).toArray();
+    assert.deepEqual(planAudit.map((r) => r.action), ["plan.created", "plan.updated"]);
     // restore the seeded recommendation
     await admin("PATCH", "/plans/quarterly", { recommended: true });
 

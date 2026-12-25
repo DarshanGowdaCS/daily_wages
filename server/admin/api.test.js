@@ -5,8 +5,7 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const { createServer } = require("../server");
 const { createAdminApi } = require("./api");
-const { migrate } = require("./migrate");
-const { createAdminPool } = require("./database");
+const { openTestDatabase, testUri } = require("../mongo/test-support");
 const {
   encryptMfaSecret,
   hashPassword,
@@ -14,44 +13,45 @@ const {
   totp,
 } = require("./security");
 
-const databaseUrl = process.env.KAAMNOW_TEST_DATABASE_URL;
 
 test(
-  "PostgreSQL admin auth, MFA, permissions, skills CRUD, audit and legacy mobile catalog",
-  { skip: !databaseUrl },
+  "MongoDB admin auth, MFA, permissions, skills CRUD, audit and legacy mobile catalog",
+  { skip: !testUri },
   async (t) => {
-    const keyHex = process.env.KAAMNOW_TEST_ENCRYPTION_KEY;
+    const keyHex = process.env.ZLUDO_TEST_ENCRYPTION_KEY;
     assert.match(
       keyHex ?? "",
       /^[a-f\d]{64}$/i,
-      "set KAAMNOW_TEST_ENCRYPTION_KEY to a 32-byte hex value",
+      "set ZLUDO_TEST_ENCRYPTION_KEY to a 32-byte hex value",
     );
     const env = {
       NODE_ENV: "test",
       ADMIN_ORIGIN: "http://127.0.0.1:4210",
       ADMIN_ENCRYPTION_KEY: keyHex,
     };
-    const pool = createAdminPool({
-      DATABASE_URL: databaseUrl,
-      DATABASE_POOL_SIZE: "1",
-    });
-    await migrate(pool);
+    const database = await openTestDatabase();
+    const { client, db, media } = database;
     const secret = newMfaSecret();
     const adminId = crypto.randomUUID();
     const email = `admin-${adminId}@example.test`;
-    await pool.query(
-      `INSERT INTO admin_users(id,email,display_name,role,permissions,password_hash,mfa_secret_encrypted)
-    VALUES($1,$2,'Operations Test','operations_admin',$3,$4,$5)`,
-      [
-        adminId,
-        email,
-        ["skills.read", "skills.write", "audit.read"],
-        await hashPassword("A-long-test-password-93"),
-        encryptMfaSecret(secret, Buffer.from(keyHex, "hex")),
-      ],
-    );
+    const stamp = new Date();
+    await db.collection("admin_users").insertOne({
+      _id: adminId,
+      email,
+      display_name: "Operations Test",
+      role: "operations_admin",
+      permissions: ["skills.read", "skills.write", "audit.read"],
+      password_hash: await hashPassword("A-long-test-password-93"),
+      mfa_secret_encrypted: encryptMfaSecret(secret, Buffer.from(keyHex, "hex")),
+      is_active: true,
+      failed_login_count: 0,
+      locked_until: null,
+      last_login_at: null,
+      created_at: stamp,
+      updated_at: stamp,
+    });
 
-    const adminApi = createAdminApi({ pool, env });
+    const adminApi = createAdminApi({ client, db, media, env });
     const { server } = createServer({ adminApi });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -68,15 +68,13 @@ test(
 
     t.after(async () => {
       await new Promise((resolve) => server.close(resolve));
-      await pool.query(
-        "UPDATE admin_sessions SET revoked_at = now() WHERE admin_id = $1",
-        [adminId],
-      );
-      await pool.query(
-        "UPDATE admin_users SET is_active = false WHERE id = $1",
-        [adminId],
-      );
-      await pool.end();
+      await db
+        .collection("admin_sessions")
+        .updateMany({ admin_id: adminId }, { $set: { revoked_at: new Date() } });
+      await db
+        .collection("admin_users")
+        .updateOne({ _id: adminId }, { $set: { is_active: false } });
+      await database.close();
     });
 
     const unauthorized = await request("/api/admin/v1/auth/session");
@@ -112,14 +110,14 @@ test(
     assert.ok(session.admin.permissions.includes("skills.write"));
     const setCookies = verified.headers.getSetCookie();
     const sessionCookie = setCookies
-      .find((cookie) => cookie.startsWith("kaamnow_admin="))
+      .find((cookie) => cookie.startsWith("zludo_admin="))
       ?.split(";")[0];
     const csrfCookie = setCookies
-      .find((cookie) => cookie.startsWith("kaamnow_csrf="))
+      .find((cookie) => cookie.startsWith("zludo_csrf="))
       ?.split(";")[0];
     assert.ok(sessionCookie);
     assert.ok(csrfCookie);
-    const csrf = csrfCookie.slice("kaamnow_csrf=".length);
+    const csrf = csrfCookie.slice("zludo_csrf=".length);
     const authHeaders = {
       Cookie: `${sessionCookie}; ${csrfCookie}`,
       "X-CSRF-Token": csrf,
@@ -167,6 +165,39 @@ test(
     assert.equal(update.status, 200);
     assert.equal((await update.json()).isActive, false);
 
+    const imagePath = `/api/admin/v1/skills/${newId}/image`;
+    const png = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      crypto.randomBytes(64),
+    ]);
+    const putImage = (body, headers = authHeaders) =>
+      request(imagePath, {
+        method: "PUT",
+        headers: { ...headers, "Content-Type": "image/png" },
+        body,
+      });
+    assert.equal((await putImage(png, { Cookie: authHeaders.Cookie })).status, 403);
+    assert.equal((await putImage(Buffer.from("<svg></svg>"))).status, 400);
+    assert.equal((await putImage(Buffer.alloc(512 * 1024 + 1, 0xff))).status, 413);
+    assert.equal((await putImage(png)).status, 200);
+    const served = await request(imagePath, { headers: { Cookie: authHeaders.Cookie } });
+    assert.equal(served.status, 200);
+    assert.equal(served.headers.get("content-type"), "image/png");
+    assert.deepEqual(Buffer.from(await served.arrayBuffer()), png);
+    const listed = await request(`/api/admin/v1/skills?search=${newId}`, {
+      headers: { Cookie: authHeaders.Cookie },
+    });
+    assert.equal((await listed.json()).items[0].hasImage, true);
+    assert.equal(
+      (await request(imagePath, { method: "DELETE", headers: authHeaders })).status,
+      200,
+    );
+    assert.equal(
+      (await request(imagePath, { headers: { Cookie: authHeaders.Cookie } })).status,
+      404,
+    );
+    assert.equal((await putImage(png)).status, 200);
+
     const logs = await request(
       `/api/admin/v1/audit-logs?targetType=skill&search=${newId}`,
       { headers: { Cookie: authHeaders.Cookie } },
@@ -183,12 +214,16 @@ test(
         (event) => event.action === "skill.updated" && event.targetId === newId,
       ),
     );
+    // The application's database role cannot rewrite or delete audit events.
     await assert.rejects(
-      pool.query(
-        "UPDATE admin_audit_events SET action = 'tampered' WHERE target_id = $1",
-        [newId],
-      ),
-      /append-only/,
+      db
+        .collection("admin_audit_events")
+        .updateMany({ target_id: newId }, { $set: { action: "tampered" } }),
+      /not authorized|unauthorized|Unauthorized/i,
+    );
+    await assert.rejects(
+      db.collection("admin_audit_events").deleteMany({ target_id: newId }),
+      /not authorized|unauthorized|Unauthorized/i,
     );
 
     const legacy = await request("/skills", {

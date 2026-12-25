@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NgIcon, provideIcons } from '@ng-icons/core';
+import { switchMap } from 'rxjs';
 import {
   lucideAlertCircle,
   lucideCheck,
@@ -14,6 +15,8 @@ import { AdminApi, AdminSkill, PageResult } from '../core/admin-api';
 import { AuthService } from '../core/auth.service';
 
 const emptyNames = () => ({ en: '', hi: '', kn: '', ta: '', te: '' });
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_IMAGE_BYTES = 512 * 1024;
 
 @Component({
   selector: 'app-skills-page',
@@ -53,9 +56,47 @@ export class SkillsPage {
   displayOrder = 0;
   isActive = true;
   names = emptyNames();
+  imageFile: File | null = null;
+  readonly imagePreview = signal<string | null>(null);
+  readonly imageError = signal('');
+  private previewObjectUrl: string | null = null;
 
   constructor() {
     this.load();
+  }
+
+  imageUrl(skill: AdminSkill): string | null {
+    return skill.hasImage ? this.api.skillImageUrl(skill.id, skill.imageVersion) : null;
+  }
+
+  chooseImage(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    input.value = '';
+    if (!file) return;
+    if (!IMAGE_TYPES.includes(file.type)) {
+      this.imageError.set('Choose a JPEG, PNG or WebP image.');
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      this.imageError.set('The image must be 512 KB or smaller.');
+      return;
+    }
+    this.imageError.set('');
+    this.imageFile = file;
+    this.setPreview(URL.createObjectURL(file), true);
+  }
+
+  private setPreview(url: string | null, owned: boolean): void {
+    if (this.previewObjectUrl) URL.revokeObjectURL(this.previewObjectUrl);
+    this.previewObjectUrl = owned ? url : null;
+    this.imagePreview.set(url);
+  }
+
+  closeModal(): void {
+    this.setPreview(null, false);
+    this.imageFile = null;
+    this.modalOpen.set(false);
   }
 
   load(): void {
@@ -96,6 +137,9 @@ export class SkillsPage {
     this.displayOrder = (this.result()?.items.length ?? 0) * 10 + 10;
     this.isActive = true;
     this.names = emptyNames();
+    this.imageFile = null;
+    this.imageError.set('');
+    this.setPreview(null, false);
     this.modalOpen.set(true);
     this.error.set('');
   }
@@ -107,6 +151,9 @@ export class SkillsPage {
     this.displayOrder = skill.displayOrder;
     this.isActive = skill.isActive;
     this.names = { ...emptyNames(), ...skill.names };
+    this.imageFile = null;
+    this.imageError.set('');
+    this.setPreview(this.imageUrl(skill), false);
     this.modalOpen.set(true);
     this.error.set('');
   }
@@ -141,20 +188,38 @@ export class SkillsPage {
       );
       return;
     }
+    if (!this.editing() && !this.imageFile) {
+      this.imageError.set('Add an image for this skill.');
+      return;
+    }
     this.saving.set(true);
     this.error.set('');
-    const request = this.editing()
-      ? this.api.updateSkill(this.id, payload)
-      : this.api.createSkill({
+    const file = this.imageFile;
+    const wasCreate = !this.editing();
+    const saved = wasCreate
+      ? this.api.createSkill({
           id: this.id.trim(),
           names: payload.names,
           category: payload.category,
           displayOrder: payload.displayOrder,
-        });
+        })
+      : this.api.updateSkill(this.id, payload);
+    const request = saved.pipe(
+      switchMap((skill) => {
+        if (wasCreate) {
+          // The skill now exists; a failed upload below is retried as an edit.
+          this.editing.set(true);
+          this.id = skill.id;
+        }
+        return file
+          ? this.api.uploadSkillImage(skill.id, file).pipe(switchMap(() => [skill]))
+          : [skill];
+      }),
+    );
     request.subscribe({
       next: (skill) => {
         this.saving.set(false);
-        this.modalOpen.set(false);
+        this.closeModal();
         this.notice.set(
           skill.mobileSupported
             ? `Saved ${skill.names.en}. It is available to supported mobile builds.`
@@ -164,6 +229,13 @@ export class SkillsPage {
       },
       error: (error: unknown) => {
         this.saving.set(false);
+        if (this.editing() && wasCreate) {
+          this.error.set(
+            'The skill was created but its image could not be uploaded. Choose the image again and save.',
+          );
+          this.load();
+          return;
+        }
         this.error.set(
           error instanceof HttpErrorResponse && error.status === 409
             ? 'That skill ID already exists. Choose a unique ID.'

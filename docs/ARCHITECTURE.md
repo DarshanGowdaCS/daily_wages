@@ -11,21 +11,21 @@ flowchart LR
   end
   API --> MEM
   API --> ADM
-  ADM --> PG[(PostgreSQL 17<br/>admin_*, skills)]
+  ADM --> PG[(MongoDB 7<br/>admin_*, skills, workers, ...)]
   PAY[Payment provider] -.->|signed webhook| API
 ```
 
 ## Components
 
 - **Flutter** (`my_app/lib`): `AppState` (ChangeNotifier) composes service interfaces. With `--dart-define=API_BASE_URL` it uses `HttpWorkerDirectory`, `HttpContactAccessService`, `HttpRequestApi`, `HttpSubscriptionApi`. `WorkerApi` and `AccountApi` have no HTTP implementation. Without the define it runs on demo data.
-- **Backend** (`server/server.js`): one process. Mobile routes use in-memory state and dev-token identity. Admin routes are delegated to `admin/api.js`, which uses PostgreSQL and enforces origin, CSRF, MFA, RBAC and audit.
+- **Backend** (`server/server.js`): one process. Mobile routes use in-memory state and dev-token identity. Admin routes are delegated to `admin/api.js`, which uses MongoDB and enforces origin, CSRF, MFA, RBAC and audit.
 - **Database**: one migration (`001_admin_foundation.sql`) applied automatically on API start by `admin/migrate.js`.
 - **Admin web**: Angular standalone app, built in Docker and served by nginx, which proxies `/api/` to the API container.
-- **Docker** (`docker-compose.yml`): `postgres` (healthcheck), `api` (published on `127.0.0.1:8080`), `admin-web` (`127.0.0.1:8081`).
+- **Docker** (`docker-compose.yml`): `mongo` (replica set, auth), `mongo-init`, `postgres` (legacy copy), `api` (published on `127.0.0.1:8080`), `admin-web` (`127.0.0.1:8081`).
 
 ## Data flows verified
 
-1. Admin creates or edits a skill (Angular) -> `/api/admin/v1/skills` -> PostgreSQL + audit row -> `GET /skills` returns it to Flutter. Covered by the DB integration test and `http_backend_test.dart`.
+1. Admin creates or edits a skill (Angular) -> `/api/admin/v1/skills` -> MongoDB + audit row -> `GET /skills` returns it to Flutter. Covered by the DB integration test and `http_backend_test.dart`.
 2. Admin login -> password -> TOTP -> session cookie + CSRF -> dashboard. Verified in a browser.
 
 ## Flows not yet real

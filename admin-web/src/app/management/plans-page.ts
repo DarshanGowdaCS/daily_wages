@@ -7,6 +7,7 @@ import {
   lucideCheck,
   lucidePlus,
   lucideRefreshCw,
+  lucideSearch,
   lucideX,
 } from '@ng-icons/lucide';
 import { AdminApi, AdminPlan, PageResult } from '../core/admin-api';
@@ -18,7 +19,7 @@ const PLAN_ID = /^[a-z][a-z0-9_]{1,39}$/;
   selector: 'app-plans-page',
   imports: [FormsModule, NgIcon],
   providers: [
-    provideIcons({ lucideAlertCircle, lucideCheck, lucidePlus, lucideRefreshCw, lucideX }),
+    provideIcons({ lucideAlertCircle, lucideCheck, lucidePlus, lucideRefreshCw, lucideSearch, lucideX }),
   ],
   templateUrl: './plans-page.html',
   // The list, notice and dialog share the skills page look.
@@ -40,6 +41,7 @@ const PLAN_ID = /^[a-z][a-z0-9_]{1,39}$/;
 export class PlansPage {
   private readonly api = inject(AdminApi);
   private readonly auth = inject(AuthService);
+  private loadSequence = 0;
   readonly canWrite = computed(() => {
     const user = this.auth.user();
     return user?.role === 'super_admin' || !!user?.permissions.includes('subscriptions.write');
@@ -51,6 +53,10 @@ export class PlansPage {
   readonly notice = signal('');
   readonly modalOpen = signal(false);
   readonly editing = signal(false);
+  readonly search = signal('');
+  readonly status = signal('');
+  readonly pageIndex = signal(0);
+  readonly cursors = signal<Array<string | undefined>>([undefined]);
   id = '';
   name = '';
   priceInr: number | null = 0;
@@ -67,14 +73,21 @@ export class PlansPage {
   }
 
   load(): void {
+    const sequence = ++this.loadSequence;
     this.loading.set(true);
     this.error.set('');
-    this.api.list<AdminPlan>('plans').subscribe({
+    this.api.list<AdminPlan>('plans', {
+      search: this.search().trim() || undefined,
+      cursor: this.cursors()[this.pageIndex()],
+      filters: { status: this.status() },
+    }).subscribe({
       next: (result) => {
+        if (sequence !== this.loadSequence) return;
         this.result.set(result);
         this.loading.set(false);
       },
       error: (error: unknown) => {
+        if (sequence !== this.loadSequence) return;
         this.result.set(null);
         this.error.set(
           error instanceof HttpErrorResponse && error.status === 0
@@ -84,6 +97,27 @@ export class PlansPage {
         this.loading.set(false);
       },
     });
+  }
+
+  applyFilters(): void {
+    this.pageIndex.set(0);
+    this.cursors.set([undefined]);
+    this.load();
+  }
+
+  next(): void {
+    const cursor = this.result()?.nextCursor;
+    if (cursor == null || this.loading()) return;
+    const index = this.pageIndex() + 1;
+    this.cursors.set([...this.cursors().slice(0, index), cursor]);
+    this.pageIndex.set(index);
+    this.load();
+  }
+
+  previous(): void {
+    if (this.pageIndex() === 0 || this.loading()) return;
+    this.pageIndex.update((index) => index - 1);
+    this.load();
   }
 
   openCreate(): void {
@@ -96,7 +130,7 @@ export class PlansPage {
     this.benefits = '';
     this.recommended = false;
     this.isActive = true;
-    this.displayOrder = ((this.result()?.items.length ?? 0) + 1) * 10;
+    this.displayOrder = 0;
     this.error.set('');
     this.modalOpen.set(true);
   }

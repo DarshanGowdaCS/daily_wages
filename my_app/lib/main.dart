@@ -73,20 +73,20 @@ Future<void> main() async {
       ? AppState(store: PrefsSessionStore())
       : _backedState();
   await state.restore();
-  runApp(KaamNowApp(state: state));
+  runApp(ZludoApp(state: state));
 }
 
-class KaamNowApp extends StatefulWidget {
-  const KaamNowApp({super.key, this.state});
+class ZludoApp extends StatefulWidget {
+  const ZludoApp({super.key, this.state});
 
   /// Lets tests supply an [AppState] with a fake clock.
   final AppState? state;
 
   @override
-  State<KaamNowApp> createState() => _KaamNowAppState();
+  State<ZludoApp> createState() => _ZludoAppState();
 }
 
-class _KaamNowAppState extends State<KaamNowApp> {
+class _ZludoAppState extends State<ZludoApp> {
   late final _state = widget.state ?? AppState();
 
   // A saved login skips the role and OTP screens.
@@ -107,7 +107,7 @@ class _KaamNowAppState extends State<KaamNowApp> {
     return AppScope(
       notifier: _state,
       child: MaterialApp(
-        title: 'KaamNow',
+        title: 'Zludo',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
         scrollBehavior: const AppScrollBehavior(),

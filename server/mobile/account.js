@@ -4,24 +4,19 @@
 // one-time code sent by the server.
 const crypto = require("node:crypto");
 const { normalizePhone } = require("./auth");
+const { isDuplicateKey } = require("../mongo/db");
 
 const LANGUAGES = ["en", "hi", "kn", "ta", "te"];
 const REAUTH_TTL_MS = 10 * 60 * 1000;
 const bad = (error, status = 400) => ({ status, body: { error } });
 
-function createMobileAccount({ pool, auth, log = () => {} }) {
-  const { createChallenge, consumeChallenge, inTransaction, at, now, newToken, sha256 } =
+function createMobileAccount({ db, auth, media, log = () => {} }) {
+  const { createChallenge, consumeChallenge, inTransaction, hydrate, at, now, newToken, sha256 } =
     auth.internals;
+  const c = (name) => db.collection(name);
 
   async function currentUser(userId) {
-    const { rows } = await pool.query(
-      `SELECT u.*, w.id AS worker_id,
-              (SELECT p.photo_id FROM mobile_photos p WHERE p.user_id = u.id) AS photo_id
-       FROM mobile_users u
-       LEFT JOIN workers w ON w.user_id = u.id WHERE u.id = $1 AND u.status = 'active'`,
-      [userId],
-    );
-    return rows[0] ?? null;
+    return hydrate(await c("mobile_users").findOne({ _id: userId, status: "active" }));
   }
 
   async function me(session) {
@@ -40,37 +35,25 @@ function createMobileAccount({ pool, auth, log = () => {} }) {
       if (!LANGUAGES.includes(body.language)) return bad("invalid_language");
       patch.language = body.language;
     }
-    return inTransaction(async (c) => {
+    return inTransaction(async (s) => {
       const t = at(now());
-      const { rows } = await c.query(
-        `UPDATE mobile_users SET display_name = COALESCE($2, display_name),
-                language = COALESCE($3, language), updated_at = $4
-         WHERE id = $1 AND status = 'active' RETURNING *`,
-        [session.userId, patch.name ?? null, patch.language ?? null, t],
+      const set = { updated_at: t };
+      if (patch.name !== undefined) set.display_name = patch.name;
+      if (patch.language !== undefined) set.language = patch.language;
+      const user = await c("mobile_users").findOneAndUpdate(
+        { _id: session.userId, status: "active" },
+        { $set: set },
+        { returnDocument: "after", session: s },
       );
-      if (!rows[0]) return bad("unauthorized", 401);
-      let workerId = null;
-      if (rows[0].role === "business" && patch.name) {
-        await c.query(
-          "UPDATE businesses SET business_name = $2, updated_at = $3 WHERE user_id = $1",
-          [session.userId, patch.name, t],
+      if (!user) return bad("unauthorized", 401);
+      if (user.role === "business" && patch.name) {
+        await c("businesses").updateOne(
+          { _id: session.userId },
+          { $set: { business_name: patch.name, updated_at: t } },
+          { session: s },
         );
       }
-      if (rows[0].role === "worker") {
-        const w = await c.query("SELECT id FROM workers WHERE user_id = $1", [session.userId]);
-        workerId = w.rows[0]?.id ?? null;
-      }
-      const photo = await c.query("SELECT photo_id FROM mobile_photos WHERE user_id = $1", [
-        session.userId,
-      ]);
-      return {
-        status: 200,
-        body: auth.userView({
-          ...rows[0],
-          worker_id: workerId,
-          photo_id: photo.rows[0]?.photo_id,
-        }),
-      };
+      return { status: 200, body: auth.userView(await hydrate(user, s)) };
     });
   }
 
@@ -92,12 +75,11 @@ function createMobileAccount({ pool, auth, log = () => {} }) {
 
   async function ownChallenge(session, id) {
     if (typeof id !== "string") return null;
-    const { rows } = await pool.query(
-      `SELECT * FROM mobile_otp_challenges
-       WHERE id::text = $1 AND user_id = $2 AND purpose <> 'login'`,
-      [id, session.userId],
-    );
-    return rows[0] ?? null;
+    return c("mobile_otp_challenges").findOne({
+      _id: id,
+      user_id: session.userId,
+      purpose: { $ne: "login" },
+    });
   }
 
   async function verifyPhoneChange(session, body) {
@@ -106,8 +88,8 @@ function createMobileAccount({ pool, auth, log = () => {} }) {
       return bad("invalid_code");
 
     if (found.purpose === "phone_current") {
-      const ch = await inTransaction((c) =>
-        consumeChallenge(c, {
+      const ch = await inTransaction((s) =>
+        consumeChallenge(s, {
           id: body.challengeId,
           code: body.code,
           purpose: "phone_current",
@@ -124,34 +106,35 @@ function createMobileAccount({ pool, auth, log = () => {} }) {
     }
 
     try {
-      return await inTransaction(async (c) => {
-        const ch = await consumeChallenge(c, {
+      return await inTransaction(async (s) => {
+        const ch = await consumeChallenge(s, {
           id: body.challengeId,
           code: body.code,
           purpose: "phone_new",
           userId: session.userId,
         });
         if (!ch) return bad("invalid_code");
-        const owner = await c.query(
-          "SELECT id FROM mobile_users WHERE phone = $1 AND id <> $2",
-          [ch.phone, session.userId],
+        const owner = await c("mobile_users").findOne(
+          { phone: ch.phone, _id: { $ne: session.userId } },
+          { session: s, projection: { _id: 1 } },
         );
         // Only someone who just proved they own this number learns it is taken.
-        if (owner.rows[0]) return bad("phone_in_use", 409);
-        await c.query("UPDATE mobile_users SET phone = $2, updated_at = $3 WHERE id = $1", [
-          session.userId,
-          ch.phone,
-          at(now()),
-        ]);
+        if (owner) return bad("phone_in_use", 409);
+        await c("mobile_users").updateOne(
+          { _id: session.userId },
+          { $set: { phone: ch.phone, updated_at: at(now()) } },
+          { session: s },
+        );
         // Other devices must sign in again with the new number.
-        await c.query(
-          "UPDATE mobile_sessions SET revoked_at = $3 WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL",
-          [session.userId, session.sessionId, at(now())],
+        await c("mobile_sessions").updateMany(
+          { user_id: session.userId, _id: { $ne: session.sessionId }, revoked_at: null },
+          { $set: { revoked_at: at(now()) } },
+          { session: s },
         );
         return { status: 200, body: { phone: ch.phone } };
       });
     } catch (error) {
-      if (error.code === "23505") return bad("phone_in_use", 409);
+      if (isDuplicateKey(error)) return bad("phone_in_use", 409);
       throw error;
     }
   }
@@ -165,10 +148,10 @@ function createMobileAccount({ pool, auth, log = () => {} }) {
       targetPhone: old.target_phone,
     });
     if (out.status !== 200) return out;
-    await pool.query("UPDATE mobile_otp_challenges SET consumed_at = $2 WHERE id = $1", [
-      old.id,
-      at(now()),
-    ]);
+    await c("mobile_otp_challenges").updateOne(
+      { _id: old._id },
+      { $set: { consumed_at: at(now()) } },
+    );
     return out;
   }
 
@@ -181,8 +164,8 @@ function createMobileAccount({ pool, auth, log = () => {} }) {
   }
 
   async function verifyDeletion(session, body) {
-    return inTransaction(async (c) => {
-      const ch = await consumeChallenge(c, {
+    return inTransaction(async (s) => {
+      const ch = await consumeChallenge(s, {
         id: body.challengeId,
         code: body.code,
         purpose: "delete",
@@ -190,9 +173,10 @@ function createMobileAccount({ pool, auth, log = () => {} }) {
       });
       if (!ch) return bad("invalid_code");
       const token = newToken();
-      await c.query(
-        "UPDATE mobile_otp_challenges SET reauth_hash = $2, reauth_expires_at = $3 WHERE id = $1",
-        [ch.id, sha256(token), at(now() + REAUTH_TTL_MS)],
+      await c("mobile_otp_challenges").updateOne(
+        { _id: ch._id },
+        { $set: { reauth_hash: sha256(token), reauth_expires_at: at(now() + REAUTH_TTL_MS) } },
+        { session: s },
       );
       return { status: 200, body: { reauthToken: token, expiresInSeconds: REAUTH_TTL_MS / 1000 } };
     });
@@ -201,59 +185,82 @@ function createMobileAccount({ pool, auth, log = () => {} }) {
   async function deleteAccount(session, body) {
     if (typeof body.reauthToken !== "string" || body.reauthToken.length > 200)
       return bad("reauth_required", 403);
-    return inTransaction(async (c) => {
+    let removedPhoto = null;
+    const result = await inTransaction(async (s) => {
+      removedPhoto = null;
       const t = at(now());
-      const proof = await c.query(
-        `SELECT id FROM mobile_otp_challenges
-         WHERE reauth_hash = $1 AND user_id = $2 AND purpose = 'delete'
-           AND reauth_used_at IS NULL AND reauth_expires_at > $3 FOR UPDATE`,
-        [sha256(body.reauthToken), session.userId, t],
+      // The token can be spent once: this update is the check and the spend.
+      const proof = await c("mobile_otp_challenges").findOneAndUpdate(
+        {
+          reauth_hash: sha256(body.reauthToken),
+          user_id: session.userId,
+          purpose: "delete",
+          reauth_used_at: null,
+          reauth_expires_at: { $gt: t },
+        },
+        { $set: { reauth_used_at: t } },
+        { session: s },
       );
-      if (!proof.rows[0]) return bad("reauth_required", 403);
-      await c.query("UPDATE mobile_otp_challenges SET reauth_used_at = $2 WHERE id = $1", [
-        proof.rows[0].id,
-        t,
-      ]);
+      if (!proof) return bad("reauth_required", 403);
 
-      const locked = await c.query(
-        "SELECT id, role FROM mobile_users WHERE id = $1 AND status = 'active' FOR UPDATE",
-        [session.userId],
+      const user = await c("mobile_users").findOne(
+        { _id: session.userId, status: "active" },
+        { session: s },
       );
-      const user = locked.rows[0];
       if (!user) return bad("unauthorized", 401);
 
       const reference = crypto.randomUUID();
-      await c.query(
-        `INSERT INTO account_deletions(id, user_id, role, requested_at, completed_at)
-         VALUES ($1, $2, $3, $4, $4)`,
-        [reference, user.id, user.role, t],
+      await c("account_deletions").insertOne(
+        {
+          _id: reference,
+          user_id: user._id,
+          role: user.role,
+          requested_at: t,
+          completed_at: t,
+        },
+        { session: s },
       );
       // The number is released so it can sign up again later. Purchases and
       // subscriptions stay: they are payment records the business must keep.
-      await c.query(
-        `UPDATE mobile_users SET phone = NULL, display_name = '', status = 'deleted',
-                deleted_at = $2, updated_at = $2 WHERE id = $1`,
-        [user.id, t],
+      await c("mobile_users").updateOne(
+        { _id: user._id },
+        {
+          $set: { display_name: "", status: "deleted", deleted_at: t, updated_at: t },
+          $unset: { phone: "" },
+        },
+        { session: s },
       );
-      const w = await c.query(
-        `UPDATE workers SET listed = false, available = false, allow_contact = false,
-                latitude = NULL, longitude = NULL, updated_at = $2
-         WHERE user_id = $1 RETURNING id`,
-        [user.id, t],
+      await c("workers").updateOne(
+        { user_id: user._id },
+        {
+          $set: {
+            listed: false,
+            available: false,
+            allow_contact: false,
+            skills: [],
+            updated_at: t,
+          },
+          $unset: { location: "" },
+        },
+        { session: s },
       );
-      if (w.rows[0]) await c.query("DELETE FROM worker_skills WHERE worker_id = $1", [w.rows[0].id]);
-      await c.query("DELETE FROM mobile_photos WHERE user_id = $1", [user.id]);
-      await c.query(
-        "UPDATE businesses SET business_name = '', address = '', updated_at = $2 WHERE user_id = $1",
-        [user.id, t],
+      removedPhoto = await media.removeFor("user_photo", user._id, { session: s });
+      await c("businesses").updateOne(
+        { _id: user._id },
+        { $set: { business_name: "", address: "", updated_at: t } },
+        { session: s },
       );
-      await c.query(
-        "UPDATE mobile_sessions SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL",
-        [user.id, t],
+      await c("mobile_sessions").updateMany(
+        { user_id: user._id, revoked_at: null },
+        { $set: { revoked_at: t } },
+        { session: s },
       );
       log(JSON.stringify({ event: "account_deleted", reference }));
       return { status: 200, body: { status: "completed", reference } };
     });
+    // The stored file goes only after the database change has committed.
+    if (result.status === 200) await media.discard(removedPhoto);
+    return result;
   }
 
   // --- profile picture ---
@@ -271,30 +278,24 @@ function createMobileAccount({ pool, auth, log = () => {} }) {
   async function putPhoto(session, bytes) {
     const mime = Buffer.isBuffer(bytes) ? imageMime(bytes) : null;
     if (!mime || bytes.length > MAX_PHOTO_BYTES) return bad("invalid_photo");
-    const photoId = crypto.randomUUID();
-    const { rowCount } = await pool.query(
-      `INSERT INTO mobile_photos(user_id, photo_id, mime, bytes, updated_at)
-       SELECT u.id, $2, $3, $4, $5 FROM mobile_users u WHERE u.id = $1 AND u.status = 'active'
-       ON CONFLICT (user_id) DO UPDATE SET photo_id = EXCLUDED.photo_id, mime = EXCLUDED.mime,
-         bytes = EXCLUDED.bytes, updated_at = EXCLUDED.updated_at`,
-      [session.userId, photoId, mime, bytes, at(now())],
+    const active = await c("mobile_users").findOne(
+      { _id: session.userId, status: "active" },
+      { projection: { _id: 1 } },
     );
-    if (!rowCount) return bad("unauthorized", 401);
+    if (!active) return bad("unauthorized", 401);
+    const photoId = await media.replace("user_photo", session.userId, { mime, bytes });
     return { status: 200, body: { url: `/photos/${photoId}` } };
   }
 
   async function removePhoto(session) {
-    await pool.query("DELETE FROM mobile_photos WHERE user_id = $1", [session.userId]);
+    const gone = await media.removeFor("user_photo", session.userId);
+    await media.discard(gone);
     return { status: 204 };
   }
 
   async function readPhoto(photoId) {
     if (!/^[0-9a-f-]{36}$/i.test(photoId)) return null;
-    const { rows } = await pool.query(
-      "SELECT mime, bytes FROM mobile_photos WHERE photo_id = $1",
-      [photoId],
-    );
-    return rows[0] ?? null;
+    return media.read("user_photo", photoId);
   }
 
   return {

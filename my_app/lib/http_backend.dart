@@ -9,7 +9,7 @@ import 'models.dart';
 import 'subscription_api.dart';
 import 'worker_directory.dart';
 
-/// Minimal JSON-over-HTTPS client for the KaamNow backend. Every failure is
+/// Minimal JSON-over-HTTPS client for the Zludo backend. Every failure is
 /// reported as an [AccountApiException]; bodies are never put in it.
 class BackendClient {
   BackendClient({

@@ -2,9 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:my_app/contact_access.dart';
-import 'package:my_app/location_gate.dart';
-import 'package:my_app/main.dart';
+import 'package:zludo/contact_access.dart';
+import 'package:zludo/location_gate.dart';
+import 'package:zludo/main.dart';
 
 import 'login_helpers.dart';
 
@@ -56,7 +56,7 @@ Future<void> _openApp(WidgetTester tester) async {
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 2.5;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(const KaamNowApp());
+  await tester.pumpWidget(const ZludoApp());
 }
 
 Future<void> _login(WidgetTester tester, String roleLabel) =>

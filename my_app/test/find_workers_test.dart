@@ -5,19 +5,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:my_app/account_api.dart';
-import 'package:my_app/app_state.dart';
-import 'package:my_app/contact_access.dart';
-import 'package:my_app/location_gate.dart';
-import 'package:my_app/main.dart';
-import 'package:my_app/models.dart';
-import 'package:my_app/screens/business/worker_card.dart';
-import 'package:my_app/search_map.dart';
-import 'package:my_app/session_store.dart';
-import 'package:my_app/subscription_api.dart';
-import 'package:my_app/skill_widgets.dart';
-import 'package:my_app/worker_directory.dart';
-import 'package:my_app/worker_search.dart';
+import 'package:zludo/account_api.dart';
+import 'package:zludo/app_state.dart';
+import 'package:zludo/contact_access.dart';
+import 'package:zludo/location_gate.dart';
+import 'package:zludo/main.dart';
+import 'package:zludo/models.dart';
+import 'package:zludo/screens/business/worker_card.dart';
+import 'package:zludo/search_map.dart';
+import 'package:zludo/session_store.dart';
+import 'package:zludo/subscription_api.dart';
+import 'package:zludo/skill_widgets.dart';
+import 'package:zludo/worker_directory.dart';
+import 'package:zludo/worker_search.dart';
 
 class _Dialer extends PhoneDialer {
   final dialed = <String>[];
@@ -181,7 +181,7 @@ Future<void> _open(
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-  await tester.pumpWidget(KaamNowApp(state: _state));
+  await tester.pumpWidget(ZludoApp(state: _state));
   await tester.pumpAndSettle();
 }
 

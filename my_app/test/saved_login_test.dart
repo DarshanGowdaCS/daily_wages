@@ -2,13 +2,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:my_app/app_state.dart';
-import 'package:my_app/location_gate.dart';
-import 'package:my_app/main.dart';
-import 'package:my_app/models.dart';
-import 'package:my_app/screens/language_page.dart';
-import 'package:my_app/session_store.dart';
-import 'package:my_app/subscription_api.dart';
+import 'package:zludo/app_state.dart';
+import 'package:zludo/location_gate.dart';
+import 'package:zludo/main.dart';
+import 'package:zludo/models.dart';
+import 'package:zludo/screens/language_page.dart';
+import 'package:zludo/session_store.dart';
+import 'package:zludo/subscription_api.dart';
 
 import 'login_helpers.dart';
 
@@ -37,7 +37,7 @@ Future<AppState> _start(WidgetTester tester, MemorySessionStore store) async {
   addTearDown(tester.view.reset);
   final state = AppState(store: store);
   await state.restore();
-  await tester.pumpWidget(KaamNowApp(state: state));
+  await tester.pumpWidget(ZludoApp(state: state));
   await tester.pumpAndSettle();
   return state;
 }

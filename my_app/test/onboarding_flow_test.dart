@@ -5,18 +5,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:my_app/account_api.dart';
-import 'package:my_app/app_state.dart';
-import 'package:my_app/auth_api.dart';
-import 'package:my_app/availability_toggle.dart';
-import 'package:my_app/location_gate.dart';
-import 'package:my_app/main.dart';
-import 'package:my_app/models.dart';
-import 'package:my_app/photo_picker.dart';
-import 'package:my_app/screens/language_page.dart';
-import 'package:my_app/screens/onboarding_pages.dart';
-import 'package:my_app/session_store.dart';
-import 'package:my_app/sms_code_listener.dart';
+import 'package:zludo/account_api.dart';
+import 'package:zludo/app_state.dart';
+import 'package:zludo/auth_api.dart';
+import 'package:zludo/availability_toggle.dart';
+import 'package:zludo/location_gate.dart';
+import 'package:zludo/main.dart';
+import 'package:zludo/models.dart';
+import 'package:zludo/photo_picker.dart';
+import 'package:zludo/screens/language_page.dart';
+import 'package:zludo/screens/onboarding_pages.dart';
+import 'package:zludo/session_store.dart';
+import 'package:zludo/sms_code_listener.dart';
 
 import 'login_helpers.dart';
 
@@ -155,7 +155,7 @@ Future<void> _launch(WidgetTester tester) async {
     accountApi: _account,
   );
   await _state.restore();
-  await tester.pumpWidget(KaamNowApp(state: _state));
+  await tester.pumpWidget(ZludoApp(state: _state));
   await tester.pumpAndSettle();
 }
 

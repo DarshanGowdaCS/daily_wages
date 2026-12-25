@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:my_app/search_map.dart';
-import 'package:my_app/search_map_tiles.dart';
+import 'package:zludo/search_map.dart';
+import 'package:zludo/search_map_tiles.dart';
 
 // 1x1 transparent PNG.
 final _png = base64Decode(

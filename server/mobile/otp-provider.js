@@ -32,7 +32,7 @@ function createAwsProvider(env = process.env) {
   const identity = env.SMS_ORIGINATION_IDENTITY;
   const appHash = env.OTP_APP_HASH || "";
   const template =
-    env.OTP_MESSAGE_TEMPLATE ?? "{code} is your KaamNow verification code.";
+    env.OTP_MESSAGE_TEMPLATE ?? "{code} is your Zludo verification code.";
   if (!region || !identity) {
     throw new Error(
       "AWS_REGION and SMS_ORIGINATION_IDENTITY are required for the aws OTP provider.",

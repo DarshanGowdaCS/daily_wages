@@ -17,7 +17,7 @@ Reference: OWASP Top 10 (2021). Findings are from source review plus executed te
 | S11 | No `/health` endpoints, no container healthchecks for api and admin-web. | Low | Open | `docker-compose.yml` | Add `/healthz` and healthchecks | S | |
 | S12 | No dependency or secret scanning in CI (no CI exists). `npm audit` not run in this audit. (A06) | Medium | Open | | CI with `npm audit`, `flutter pub outdated`, secret scan | M | AWS/GitHub |
 | S13 | Password reset returns 503; no email channel. Admin recovery depends on a database operator. | Low | Open | `server/admin/api.js` | Out-of-band reset by super admin with MFA reset | M | |
-| S14 | Demo admin `admin@kaamnow.local` exists in the dev database with a known password and MFA secret (created for testing). | Medium | Open until removed | dev DB | Delete before any shared or production environment: `DELETE FROM admin_users WHERE email='admin@kaamnow.local'` | S | |
+| S14 | Demo admin `admin@zludo.local` exists in the dev database with a known password and MFA secret (created for testing). | Medium | Open until removed | dev DB | Delete before any shared or production environment: `DELETE FROM admin_users WHERE email='admin@zludo.local'` | S | |
 | S15 | Mobile error bodies are generic (`failed`, `not found`); admin errors include a correlation id and no stack traces. | Positive control | Verified | `server/server.js`, `server/admin/api.js` | | | |
 | S16 | Privacy: contact sharing consent, deletion and access requests are UI-only in Flutter; no backend records exist. DPDP Act 2023 obligations (notice, consent, erasure) are not yet met. | High | Open | `my_app/lib/account_api.dart` | Implement endpoints and retention policy | L | D1, legal review |
 

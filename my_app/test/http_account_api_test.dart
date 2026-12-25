@@ -3,9 +3,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:my_app/account_api.dart';
-import 'package:my_app/auth_api.dart';
-import 'package:my_app/http_backend.dart';
+import 'package:zludo/account_api.dart';
+import 'package:zludo/auth_api.dart';
+import 'package:zludo/http_backend.dart';
 
 class _NoRefresh implements AuthApi {
   @override

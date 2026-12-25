@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:my_app/account_api.dart';
-import 'package:my_app/incoming_requests.dart';
-import 'package:my_app/job_request.dart';
+import 'package:zludo/account_api.dart';
+import 'package:zludo/incoming_requests.dart';
+import 'package:zludo/job_request.dart';
 
 import 'fake_request_api.dart';
 

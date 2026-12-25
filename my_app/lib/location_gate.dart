@@ -212,7 +212,7 @@ Future<bool> ensureLocationOn(BuildContext context) async {
       message: p == LocationPermission.deniedForever
           ? 'Location permission is blocked. Open app settings and allow '
                 'Location.'
-          : 'KaamNow needs location permission to show workers '
+          : 'Zludo needs location permission to show workers '
                 'near you.',
       settingsLabel: p == LocationPermission.deniedForever
           ? 'APP SETTINGS'

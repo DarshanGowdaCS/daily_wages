@@ -219,7 +219,7 @@ test('contact requests are rate limited and phones are never logged', async (t) 
   assert.ok(lines.every((l) => !l.includes('+91')));
 });
 
-const receipt = { platform: 'google_play', productId: 'kaamnow_monthly', token: 'tok-123' };
+const receipt = { platform: 'google_play', productId: 'zludo_monthly', token: 'tok-123' };
 
 test('store receipts are refused while no store billing is configured', async (t) => {
   const s = await start();

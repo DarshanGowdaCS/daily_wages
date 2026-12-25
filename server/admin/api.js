@@ -14,6 +14,7 @@ const {
 } = require("./security");
 const { can, permissionsFor } = require("./permissions");
 const { createAdminRecords } = require("./records");
+const { withTransaction, nextId, isDuplicateKey } = require("../mongo/db");
 
 const PREFIX = "/api/admin/v1";
 const SESSION_MS = 8 * 60 * 60 * 1000;
@@ -38,9 +39,28 @@ const MOBILE_SKILLS = new Set([
   "farm",
 ]);
 const LOCALES = ["en", "hi", "kn", "ta", "te"];
+const MAX_SKILL_IMAGE_BYTES = 512 * 1024;
 
-function createAdminApi({ pool, now = Date.now, env = process.env }) {
-  if (!pool) throw new TypeError("A PostgreSQL pool is required.");
+// The type comes from the file's first bytes, never from the client's header.
+function imageMime(b) {
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47)
+    return "image/png";
+  if (
+    b.length > 12 &&
+    b.toString("latin1", 0, 4) === "RIFF" &&
+    b.toString("latin1", 8, 12) === "WEBP"
+  )
+    return "image/webp";
+  return null;
+}
+
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function createAdminApi({ client, db, media, now = Date.now, env = process.env }) {
+  if (!client || !db) throw new TypeError("A MongoDB connection is required.");
+  if (!media) throw new TypeError("A media store is required.");
+  const c = (name) => db.collection(name);
   const secureCookies = env.NODE_ENV === "production";
   const origins = (env.ADMIN_ORIGIN ?? "")
     .split(",")
@@ -48,9 +68,9 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
     .filter(Boolean);
   const adminEncryptionKey = encryptionKey(env);
   const sessionCookie = secureCookies
-    ? "__Host-kaamnow_admin"
-    : "kaamnow_admin";
-  const csrfCookie = secureCookies ? "__Host-kaamnow_csrf" : "kaamnow_csrf";
+    ? "__Host-zludo_admin"
+    : "zludo_admin";
+  const csrfCookie = secureCookies ? "__Host-zludo_csrf" : "zludo_csrf";
 
   function correlationId(req) {
     const supplied = req.headers["x-correlation-id"];
@@ -168,61 +188,58 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
   }
 
   async function isThrottled(keys) {
-    const result = await pool.query(
-      "SELECT 1 FROM admin_auth_throttles WHERE key_hash = ANY($1::char(64)[]) AND locked_until > $2 LIMIT 1",
-      [keys, new Date(now())],
+    return (
+      (await c("admin_auth_throttles").countDocuments(
+        { _id: { $in: keys }, locked_until: { $gt: new Date(now()) } },
+        { limit: 1 },
+      )) > 0
     );
-    return result.rowCount > 0;
   }
 
   async function recordFailures(keys) {
-    const client = await pool.connect();
-    try {
-      await client.query("BEGIN");
-      for (const key of keys) {
-        await client.query(
-          `
-          INSERT INTO admin_auth_throttles(key_hash, failed_attempts, window_started_at, locked_until, updated_at)
-          VALUES ($1, 1, $2, NULL, $2)
-          ON CONFLICT (key_hash) DO UPDATE SET
-            failed_attempts = CASE WHEN admin_auth_throttles.window_started_at < $2 - interval '15 minutes'
-              THEN 1 ELSE admin_auth_throttles.failed_attempts + 1 END,
-            window_started_at = CASE WHEN admin_auth_throttles.window_started_at < $2 - interval '15 minutes'
-              THEN $2 ELSE admin_auth_throttles.window_started_at END,
-            locked_until = CASE
-              WHEN admin_auth_throttles.window_started_at < $2 - interval '15 minutes' THEN NULL
-              WHEN admin_auth_throttles.failed_attempts + 1 >= $3 THEN $2 + interval '15 minutes'
-              ELSE admin_auth_throttles.locked_until END,
-            updated_at = $2`,
-          [key, new Date(now()), MAX_ATTEMPTS],
-        );
+    const t = new Date(now());
+    const windowStart = new Date(t.getTime() - AUTH_WINDOW_MS);
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await withTransaction(client, async (session) => {
+          for (const key of keys) {
+            const row = await c("admin_auth_throttles").findOne({ _id: key }, { session });
+            let next;
+            if (!row || row.window_started_at < windowStart) {
+              next = { failed_attempts: 1, window_started_at: t, locked_until: null };
+            } else {
+              const failed = row.failed_attempts + 1;
+              next = {
+                failed_attempts: failed,
+                window_started_at: row.window_started_at,
+                locked_until:
+                  failed >= MAX_ATTEMPTS ? new Date(t.getTime() + AUTH_WINDOW_MS) : (row.locked_until ?? null),
+              };
+            }
+            await c("admin_auth_throttles").replaceOne(
+              { _id: key },
+              { ...next, updated_at: t },
+              { upsert: true, session },
+            );
+          }
+        });
+        return;
+      } catch (error) {
+        // Two first failures for one key can race on the insert; try once more.
+        if (!isDuplicateKey(error) || attempt >= 2) throw error;
       }
-      await client.query("COMMIT");
-    } catch (error) {
-      await client.query("ROLLBACK");
-      throw error;
-    } finally {
-      client.release();
     }
   }
 
-  async function clearThrottle(client, keys) {
-    await client.query(
-      "DELETE FROM admin_auth_throttles WHERE key_hash = ANY($1::char(64)[])",
-      [keys],
-    );
+  async function clearThrottle(session, keys) {
+    await c("admin_auth_throttles").deleteMany({ _id: { $in: keys } }, { session });
   }
 
   function adminView(row) {
     const role = row.role;
-    let stored = [];
-    try {
-      stored = Array.isArray(row.permissions) ? row.permissions : [];
-    } catch {
-      stored = [];
-    }
+    const stored = Array.isArray(row.permissions) ? row.permissions : [];
     return {
-      id: row.id,
+      id: row.id ?? row._id,
       email: row.email,
       displayName: row.display_name,
       role,
@@ -234,19 +251,19 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
     const jar = cookieMap(req.headers.cookie);
     const sessionToken = jar.get(sessionCookie);
     if (!sessionToken || sessionToken.length > 200) return null;
-    const result = await pool.query(
-      `
-      SELECT s.token_hash, s.csrf_hash, s.expires_at, a.id, a.email, a.display_name, a.role, a.permissions
-      FROM admin_sessions s JOIN admin_users a ON a.id = s.admin_id
-      WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > $2 AND a.is_active = true`,
-      [hashToken(sessionToken), new Date(now())],
-    );
-    if (!result.rowCount) return null;
+    const s = await c("admin_sessions").findOne({
+      _id: hashToken(sessionToken),
+      revoked_at: null,
+      expires_at: { $gt: new Date(now()) },
+    });
+    if (!s) return null;
+    const a = await c("admin_users").findOne({ _id: s.admin_id, is_active: true });
+    if (!a) return null;
     return {
-      ...adminView(result.rows[0]),
-      sessionHash: result.rows[0].token_hash,
-      csrfHash: result.rows[0].csrf_hash,
-      expiresAt: result.rows[0].expires_at,
+      ...adminView(a),
+      sessionHash: s._id,
+      csrfHash: s.csrf_hash,
+      expiresAt: s.expires_at,
     };
   }
 
@@ -260,28 +277,20 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
     return safeEqual(hashToken(cookieValue), user.csrfHash);
   }
 
-  async function writeAudit(
-    client,
-    user,
-    id,
-    action,
-    targetType,
-    targetId,
-    changes = {},
-  ) {
-    await client.query(
-      `
-      INSERT INTO admin_audit_events(admin_id, actor_email, action, target_type, target_id, changes, correlation_id)
-      VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)`,
-      [
-        user?.id ?? null,
-        user?.email ?? "system",
+  async function writeAudit(session, user, id, action, targetType, targetId, changes = {}) {
+    await c("admin_audit_events").insertOne(
+      {
+        _id: await nextId(db, "admin_audit_events"),
+        admin_id: user?.id ?? null,
+        actor_email: user?.email ?? "system",
         action,
-        targetType,
-        String(targetId),
-        JSON.stringify(changes),
-        id,
-      ],
+        target_type: targetType,
+        target_id: String(targetId),
+        changes,
+        correlation_id: id,
+        occurred_at: new Date(now()),
+      },
+      { session },
     );
   }
 
@@ -309,31 +318,35 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
     const search = (url.searchParams.get("search") ?? "").slice(0, 100);
     const category = url.searchParams.get("category");
     const active = url.searchParams.get("active");
-    const values = [
-      search,
-      category,
-      active === "true" || active === "false" ? active === "true" : null,
-    ];
-    const count = await pool.query(
-      `
-      SELECT count(*)::int AS total FROM skills
-      WHERE ($1 = '' OR id ILIKE '%' || $1 || '%' OR names->>'en' ILIKE '%' || $1 || '%')
-        AND ($2::text IS NULL OR category = $2)
-        AND ($3::boolean IS NULL OR is_active = $3)`,
-      values,
-    );
-    const result = await pool.query(
-      `
-      SELECT id, names, category, display_order AS "displayOrder", is_active AS "isActive",
-        mobile_supported AS "mobileSupported", created_at AS "createdAt", updated_at AS "updatedAt"
-      FROM skills
-      WHERE ($1 = '' OR id ILIKE '%' || $1 || '%' OR names->>'en' ILIKE '%' || $1 || '%')
-        AND ($2::text IS NULL OR category = $2)
-        AND ($3::boolean IS NULL OR is_active = $3)
-      ORDER BY display_order, id LIMIT $4 OFFSET $5`,
-      [...values, limit, offset],
-    );
-    const total = count.rows[0].total;
+    const filter = {};
+    if (search) {
+      const rx = new RegExp(escapeRegex(search), "i");
+      filter.$or = [{ _id: rx }, { "names.en": rx }];
+    }
+    if (category) filter.category = category;
+    if (active === "true" || active === "false") filter.is_active = active === "true";
+    const total = await c("skills").countDocuments(filter);
+    const rows = await c("skills")
+      .find(filter)
+      .sort({ display_order: 1, _id: 1 })
+      .skip(offset)
+      .limit(limit)
+      .toArray();
+    const result = {
+      rowCount: rows.length,
+      rows: rows.map((r) => ({
+        id: r._id,
+        names: r.names,
+        category: r.category,
+        displayOrder: r.display_order,
+        isActive: r.is_active,
+        mobileSupported: r.mobile_supported,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+        hasImage: Boolean(r.image_asset_id),
+        imageVersion: r.image_updated_at ? String(r.image_updated_at.getTime()) : null,
+      })),
+    };
     const nextCursor =
       offset + result.rowCount < total
         ? String(offset + result.rowCount)
@@ -387,54 +400,49 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
       );
     }
     const mobileSupported = MOBILE_SKILLS.has(skillId);
-    const client = await pool.connect();
     try {
-      await client.query("BEGIN");
-      const created = await client.query(
-        `
-        INSERT INTO skills(id, names, category, display_order, is_active, mobile_supported)
-        VALUES ($1, $2::jsonb, $3, $4, true, $5)
-        RETURNING id, names, category, display_order AS "displayOrder", is_active AS "isActive", mobile_supported AS "mobileSupported"`,
-        [
-          skillId,
-          JSON.stringify(body.names),
-          body.category,
-          body.displayOrder,
-          mobileSupported,
-        ],
-      );
-      await writeAudit(client, user, id, "skill.created", "skill", skillId, {
-        after: {
+      const created = await withTransaction(client, async (session) => {
+        const t = new Date(now());
+        await c("skills").insertOne(
+          {
+            _id: skillId,
+            names: body.names,
+            category: body.category,
+            display_order: body.displayOrder,
+            is_active: true,
+            mobile_supported: mobileSupported,
+            image_asset_id: null,
+            image_updated_at: null,
+            created_at: t,
+            updated_at: t,
+          },
+          { session },
+        );
+        await writeAudit(session, user, id, "skill.created", "skill", skillId, {
+          after: {
+            names: body.names,
+            category: body.category,
+            displayOrder: body.displayOrder,
+            isActive: true,
+            mobileSupported,
+          },
+        });
+        return {
+          id: skillId,
           names: body.names,
           category: body.category,
           displayOrder: body.displayOrder,
           isActive: true,
           mobileSupported,
-        },
+        };
       });
-      await client.query("COMMIT");
-      return reply(res, 201, created.rows[0], id);
+      return reply(res, 201, created, id);
     } catch (error) {
-      await client.query("ROLLBACK");
-      if (error.code === "23505")
-        return fail(
-          res,
-          409,
-          "already_exists",
-          "A skill with this ID already exists.",
-          id,
-        );
-      if (error.code === "23514")
-        return fail(
-          res,
-          400,
-          "validation",
-          "The skill values are invalid.",
-          id,
-        );
+      if (isDuplicateKey(error))
+        return fail(res, 409, "already_exists", "A skill with this ID already exists.", id);
+      if (error.code === 121)
+        return fail(res, 400, "validation", "The skill values are invalid.", id);
       throw error;
-    } finally {
-      client.release();
     }
   }
 
@@ -465,37 +473,27 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
     ) {
       return fail(res, 400, "validation", "The skill update is invalid.", id);
     }
-    const client = await pool.connect();
-    try {
-      await client.query("BEGIN");
-      const selected = await client.query(
-        "SELECT id, names, category, display_order, is_active, mobile_supported FROM skills WHERE id = $1 FOR UPDATE",
-        [skillId],
-      );
-      if (!selected.rowCount) {
-        await client.query("ROLLBACK");
-        return fail(res, 404, "not_found", "Skill not found.", id);
-      }
-      const before = selected.rows[0];
+    const result = await withTransaction(client, async (session) => {
+      const before = await c("skills").findOne({ _id: skillId }, { session });
+      if (!before) return null;
       const names = body.names ?? before.names;
       const category = body.category ?? before.category;
       const displayOrder = body.displayOrder ?? before.display_order;
       const isActive = body.isActive ?? before.is_active;
-      const changed = await client.query(
-        `
-        UPDATE skills SET names = $2::jsonb, category = $3, display_order = $4, is_active = $5, updated_at = $6
-        WHERE id = $1
-        RETURNING id, names, category, display_order AS "displayOrder", is_active AS "isActive", mobile_supported AS "mobileSupported"`,
-        [
-          skillId,
-          JSON.stringify(names),
-          category,
-          displayOrder,
-          isActive,
-          new Date(now()),
-        ],
+      await c("skills").updateOne(
+        { _id: skillId },
+        {
+          $set: {
+            names,
+            category,
+            display_order: displayOrder,
+            is_active: isActive,
+            updated_at: new Date(now()),
+          },
+        },
+        { session },
       );
-      await writeAudit(client, user, id, "skill.updated", "skill", skillId, {
+      await writeAudit(session, user, id, "skill.updated", "skill", skillId, {
         before: {
           names: before.names,
           category: before.category,
@@ -504,24 +502,106 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
         },
         after: { names, category, displayOrder, isActive },
       });
-      await client.query("COMMIT");
-      return reply(res, 200, changed.rows[0], id);
-    } catch (error) {
-      await client.query("ROLLBACK");
-      throw error;
-    } finally {
-      client.release();
+      return {
+        id: skillId,
+        names,
+        category,
+        displayOrder,
+        isActive,
+        mobileSupported: before.mobile_supported,
+      };
+    });
+    if (!result) return fail(res, 404, "not_found", "Skill not found.", id);
+    return reply(res, 200, result, id);
+  }
+
+  async function readRaw(req, limit) {
+    const chunks = [];
+    let length = 0;
+    for await (const chunk of req) {
+      length += chunk.length;
+      if (length > limit) {
+        const error = new Error("too large");
+        error.status = 413;
+        throw error;
+      }
+      chunks.push(chunk);
     }
+    return Buffer.concat(chunks);
+  }
+
+  async function putSkillImage(skillId, req, res, user, id) {
+    if (!can(user, "skills.write"))
+      return fail(res, 403, "forbidden", "You do not have permission to modify skills.", id);
+    const bytes = await readRaw(req, MAX_SKILL_IMAGE_BYTES);
+    const mime = imageMime(bytes);
+    if (!mime)
+      return fail(res, 400, "validation", "Upload a JPEG, PNG or WebP image up to 512 KB.", id);
+    if (!(await c("skills").findOne({ _id: skillId }, { projection: { _id: 1 } })))
+      return fail(res, 404, "not_found", "Skill not found.", id);
+    await media.replace("skill_image", skillId, { mime, bytes }, async (session, assetId) => {
+      const t = new Date(now());
+      await c("skills").updateOne(
+        { _id: skillId },
+        { $set: { image_asset_id: assetId, image_updated_at: t } },
+        { session },
+      );
+      await writeAudit(session, user, id, "skill.image_updated", "skill", skillId, {
+        after: { mime, bytes: bytes.length },
+      });
+    });
+    return reply(res, 200, { skillId, hasImage: true, mime, size: bytes.length }, id);
+  }
+
+  async function deleteSkillImage(skillId, res, user, id) {
+    if (!can(user, "skills.write"))
+      return fail(res, 403, "forbidden", "You do not have permission to modify skills.", id);
+    let removed = null;
+    await withTransaction(client, async (session) => {
+      removed = await media.removeFor("skill_image", skillId, { session });
+      if (removed) {
+        await c("skills").updateOne(
+          { _id: skillId },
+          { $set: { image_asset_id: null, image_updated_at: null } },
+          { session },
+        );
+        await writeAudit(session, user, id, "skill.image_removed", "skill", skillId);
+      }
+    });
+    await media.discard(removed);
+    return reply(res, 200, { skillId, hasImage: false }, id);
+  }
+
+  async function getSkillImage(skillId, res, user, id) {
+    if (!can(user, "skills.read"))
+      return fail(res, 403, "forbidden", "You do not have permission to view skills.", id);
+    const skill = await c("skills").findOne({ _id: skillId }, { projection: { image_asset_id: 1 } });
+    const image = skill?.image_asset_id ? await media.read("skill_image", skill.image_asset_id) : null;
+    if (!image) return fail(res, 404, "not_found", "This skill has no image.", id);
+    const { mime, bytes } = image;
+    res.writeHead(200, {
+      "Content-Type": mime,
+      "Content-Length": bytes.length,
+      "Cache-Control": "private, max-age=300",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Correlation-Id": id,
+    });
+    return res.end(bytes);
   }
 
   async function publicSkills() {
-    const result = await pool.query(`
-      SELECT id, names, category, display_order AS "displayOrder"
-      FROM skills WHERE is_active = true AND mobile_supported = true ORDER BY display_order, id`);
-    return {
-      skillIds: result.rows.map((row) => row.id),
-      skills: result.rows,
-    };
+    const rows = await c("skills")
+      .find({ is_active: true, mobile_supported: true })
+      .sort({ display_order: 1, _id: 1 })
+      .toArray();
+    const skills = rows.map((r) => ({
+      id: r._id,
+      names: r.names,
+      category: r.category,
+      displayOrder: r.display_order,
+    }));
+    return { skillIds: skills.map((r) => r.id), skills };
   }
 
   async function listAudit(url, res, user, id) {
@@ -535,20 +615,28 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
       );
     const { limit, offset } = pageArgs(url);
     const targetType = (url.searchParams.get("targetType") ?? "").slice(0, 80);
-    const count = await pool.query(
-      "SELECT count(*)::int AS total FROM admin_audit_events WHERE ($1 = '' OR target_type = $1)",
-      [targetType],
-    );
-    const result = await pool.query(
-      `
-      SELECT id::text, admin_id AS "adminId", actor_email AS "adminEmail", action,
-        target_type AS "targetType", target_id AS "targetId", changes,
-        correlation_id AS "correlationId", occurred_at AS "occurredAt"
-      FROM admin_audit_events WHERE ($1 = '' OR target_type = $1)
-      ORDER BY admin_audit_events.id DESC LIMIT $2 OFFSET $3`,
-      [targetType, limit, offset],
-    );
-    const total = count.rows[0].total;
+    const filter = targetType ? { target_type: targetType } : {};
+    const total = await c("admin_audit_events").countDocuments(filter);
+    const rows = await c("admin_audit_events")
+      .find(filter)
+      .sort({ _id: -1 })
+      .skip(offset)
+      .limit(limit)
+      .toArray();
+    const result = {
+      rowCount: rows.length,
+      rows: rows.map((r) => ({
+        id: String(r._id),
+        adminId: r.admin_id,
+        adminEmail: r.actor_email,
+        action: r.action,
+        targetType: r.target_type,
+        targetId: r.target_id,
+        changes: r.changes,
+        correlationId: r.correlation_id,
+        occurredAt: r.occurred_at,
+      })),
+    };
     return reply(
       res,
       200,
@@ -577,20 +665,24 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
     const from = new Date(url.searchParams.get("from") ?? to.getTime() - 30 * 86400000);
     if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from > to)
       return fail(res, 400, "validation", "A valid date range is required.", id);
-    const counts = await pool.query(
-      `SELECT
-         (SELECT count(*)::int FROM skills WHERE is_active) AS "skillsActive",
-         (SELECT count(*)::int FROM skills WHERE NOT is_active) AS "skillsInactive",
-         (SELECT count(*)::int FROM admin_users WHERE is_active) AS "admins",
-         (SELECT count(*)::int FROM admin_audit_events WHERE occurred_at BETWEEN $1 AND $2) AS "auditEvents"`,
-      [from, to],
-    );
-    const recent = await pool.query(
-      `SELECT id::text, action, actor_email AS actor, target_type || ':' || COALESCE(target_id, '') AS target, occurred_at AS at
-       FROM admin_audit_events WHERE occurred_at BETWEEN $1 AND $2 ORDER BY admin_audit_events.id DESC LIMIT 8`,
-      [from, to],
-    );
-    const row = counts.rows[0];
+    const inRange = { occurred_at: { $gte: from, $lte: to } };
+    const row = {
+      skillsActive: await c("skills").countDocuments({ is_active: true }),
+      skillsInactive: await c("skills").countDocuments({ is_active: false }),
+      admins: await c("admin_users").countDocuments({ is_active: true }),
+      auditEvents: await c("admin_audit_events").countDocuments(inRange),
+    };
+    const recent = {
+      rows: (
+        await c("admin_audit_events").find(inRange).sort({ _id: -1 }).limit(8).toArray()
+      ).map((r) => ({
+        id: String(r._id),
+        action: r.action,
+        actor: r.actor_email,
+        target: `${r.target_type}:${r.target_id ?? ""}`,
+        at: r.occurred_at,
+      })),
+    };
     const mobile = await records.dashboardMobile(from, to, user);
     return reply(
       res,
@@ -611,7 +703,7 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
     );
   }
 
-  const records = createAdminRecords({ pool, now });
+  const records = createAdminRecords({ client, db, now });
   const helpers = { reply, fail, readBody, writeAudit, pageArgs };
 
   async function handle(req, res, url) {
@@ -650,11 +742,7 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
             "Sign-in is temporarily locked. Try again later.",
             id,
           );
-        const result = await pool.query(
-          "SELECT id, email, password_hash, is_active, locked_until FROM admin_users WHERE email = $1",
-          [email],
-        );
-        const row = result.rows[0];
+        const row = await c("admin_users").findOne({ email });
         const passwordOk = row
           ? await verifyPassword(body.password, row.password_hash)
           : await verifyPassword(
@@ -677,17 +765,14 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
           );
         }
         const challenge = token(32);
-        await pool.query(
-          `
-          INSERT INTO admin_mfa_challenges(challenge_hash, admin_id, created_at, expires_at)
-          VALUES ($1, $2, $3, $4)`,
-          [
-            hashToken(challenge),
-            row.id,
-            new Date(now()),
-            new Date(now() + CHALLENGE_MS),
-          ],
-        );
+        await c("admin_mfa_challenges").insertOne({
+          _id: hashToken(challenge),
+          admin_id: row._id,
+          failed_attempts: 0,
+          created_at: new Date(now()),
+          expires_at: new Date(now() + CHALLENGE_MS),
+          consumed_at: null,
+        });
         return reply(
           res,
           200,
@@ -714,14 +799,15 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
             id,
           );
         }
-        const selected = await pool.query(
-          `
-          SELECT c.challenge_hash, c.admin_id, c.failed_attempts, a.email, a.display_name, a.role, a.permissions, a.mfa_secret_encrypted
-          FROM admin_mfa_challenges c JOIN admin_users a ON a.id = c.admin_id
-          WHERE c.challenge_hash = $1 AND c.consumed_at IS NULL AND c.expires_at > $2 AND a.is_active = true`,
-          [hashToken(body.challengeId), new Date(now())],
-        );
-        const row = selected.rows[0];
+        const challengeRow = await c("admin_mfa_challenges").findOne({
+          _id: hashToken(body.challengeId),
+          consumed_at: null,
+          expires_at: { $gt: new Date(now()) },
+        });
+        const admin = challengeRow
+          ? await c("admin_users").findOne({ _id: challengeRow.admin_id, is_active: true })
+          : null;
+        const row = challengeRow && admin ? { ...admin, id: admin._id, challenge_hash: challengeRow._id, admin_id: admin._id, failed_attempts: challengeRow.failed_attempts } : null;
         if (!row || row.failed_attempts >= MAX_ATTEMPTS)
           return fail(
             res,
@@ -732,8 +818,9 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
           );
         let valid = false;
         try {
+          const stored = row.mfa_secret_encrypted;
           const secret = decryptMfaSecret(
-            row.mfa_secret_encrypted,
+            Buffer.isBuffer(stored) ? stored : Buffer.from(stored.buffer, 0, stored.length()),
             adminEncryptionKey,
           );
           valid = verifyTotp(secret, body.code, now());
@@ -741,12 +828,20 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
           valid = false;
         }
         if (!valid) {
-          await pool.query(
-            `UPDATE admin_mfa_challenges SET failed_attempts = failed_attempts + 1,
-            consumed_at = CASE WHEN failed_attempts + 1 >= $2 THEN $3 ELSE consumed_at END
-            WHERE challenge_hash = $1`,
-            [row.challenge_hash, MAX_ATTEMPTS, new Date(now())],
-          );
+          await c("admin_mfa_challenges").updateOne({ _id: row.challenge_hash }, [
+            {
+              $set: {
+                failed_attempts: { $add: ["$failed_attempts", 1] },
+                consumed_at: {
+                  $cond: [
+                    { $gte: [{ $add: ["$failed_attempts", 1] }, MAX_ATTEMPTS] },
+                    new Date(now()),
+                    "$consumed_at",
+                  ],
+                },
+              },
+            },
+          ]);
           await recordFailures(throttleKeys(row.email, clientAddress(req)));
           return fail(
             res,
@@ -759,56 +854,48 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
         const sessionToken = token(32);
         const csrfToken = token(32);
         const expiresAt = new Date(now() + SESSION_MS);
-        const client = await pool.connect();
-        try {
-          await client.query("BEGIN");
-          const consumed = await client.query(
-            "UPDATE admin_mfa_challenges SET consumed_at = $2 WHERE challenge_hash = $1 AND consumed_at IS NULL AND expires_at > $2 RETURNING challenge_hash",
-            [row.challenge_hash, new Date(now())],
+        const completed = await withTransaction(client, async (session) => {
+          const consumed = await c("admin_mfa_challenges").updateOne(
+            { _id: row.challenge_hash, consumed_at: null, expires_at: { $gt: new Date(now()) } },
+            { $set: { consumed_at: new Date(now()) } },
+            { session },
           );
-          if (!consumed.rowCount) {
-            await client.query("ROLLBACK");
-            return fail(
-              res,
-              401,
-              "invalid_challenge",
-              "The verification request has expired or is invalid.",
-              id,
-            );
-          }
-          await client.query(
-            "INSERT INTO admin_sessions(token_hash, csrf_hash, admin_id, created_at, expires_at) VALUES ($1,$2,$3,$4,$5)",
-            [
-              hashToken(sessionToken),
-              hashToken(csrfToken),
-              row.admin_id,
-              new Date(now()),
-              expiresAt,
-            ],
+          if (!consumed.modifiedCount) return false;
+          await c("admin_sessions").insertOne(
+            {
+              _id: hashToken(sessionToken),
+              csrf_hash: hashToken(csrfToken),
+              admin_id: row.admin_id,
+              created_at: new Date(now()),
+              expires_at: expiresAt,
+              revoked_at: null,
+            },
+            { session },
           );
-          await client.query(
-            "UPDATE admin_users SET failed_login_count = 0, locked_until = NULL, last_login_at = $2 WHERE id = $1",
-            [row.admin_id, new Date(now())],
+          await c("admin_users").updateOne(
+            { _id: row.admin_id },
+            { $set: { failed_login_count: 0, locked_until: null, last_login_at: new Date(now()) } },
+            { session },
           );
-          await clearThrottle(
-            client,
-            throttleKeys(row.email, clientAddress(req)),
-          );
+          await clearThrottle(session, throttleKeys(row.email, clientAddress(req)));
           await writeAudit(
-            client,
+            session,
             { id: row.admin_id, email: row.email },
             id,
             "admin.login",
             "admin",
             row.admin_id,
           );
-          await client.query("COMMIT");
-        } catch (error) {
-          await client.query("ROLLBACK");
-          throw error;
-        } finally {
-          client.release();
-        }
+          return true;
+        });
+        if (!completed)
+          return fail(
+            res,
+            401,
+            "invalid_challenge",
+            "The verification request has expired or is invalid.",
+            id,
+          );
         addCookies(res, cookies({ session: sessionToken, csrf: csrfToken }));
         return reply(
           res,
@@ -867,21 +954,14 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
         );
 
       if (req.method === "POST" && url.pathname === `${PREFIX}/auth/logout`) {
-        const client = await pool.connect();
-        try {
-          await client.query("BEGIN");
-          await client.query(
-            "UPDATE admin_sessions SET revoked_at = $2 WHERE token_hash = $1 AND revoked_at IS NULL",
-            [user.sessionHash, new Date(now())],
+        await withTransaction(client, async (session) => {
+          await c("admin_sessions").updateOne(
+            { _id: user.sessionHash, revoked_at: null },
+            { $set: { revoked_at: new Date(now()) } },
+            { session },
           );
-          await writeAudit(client, user, id, "admin.logout", "admin", user.id);
-          await client.query("COMMIT");
-        } catch (error) {
-          await client.query("ROLLBACK");
-          throw error;
-        } finally {
-          client.release();
-        }
+          await writeAudit(session, user, id, "admin.logout", "admin", user.id);
+        });
         addCookies(res, clearCookies());
         return reply(res, 200, {}, id);
       }
@@ -894,6 +974,14 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
       );
       if (req.method === "PATCH" && skillMatch)
         return updateSkill(skillMatch[1], await readBody(req), res, user, id);
+      const imageMatch = url.pathname.match(
+        /^\/api\/admin\/v1\/skills\/([A-Za-z][A-Za-z0-9_]{1,39})\/image$/,
+      );
+      if (imageMatch) {
+        if (req.method === "GET") return getSkillImage(imageMatch[1], res, user, id);
+        if (req.method === "PUT") return await putSkillImage(imageMatch[1], req, res, user, id);
+        if (req.method === "DELETE") return deleteSkillImage(imageMatch[1], res, user, id);
+      }
       if (req.method === "GET" && url.pathname === `${PREFIX}/audit-logs`)
         return listAudit(url, res, user, id);
       if (req.method === "GET" && url.pathname === `${PREFIX}/dashboard/summary`)

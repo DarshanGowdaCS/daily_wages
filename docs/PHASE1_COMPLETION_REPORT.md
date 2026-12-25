@@ -26,7 +26,7 @@ Status: Day 1 audit complete. Days 2 to 4 are not complete; they are gated by th
 
 ## Known bugs and risks
 
-- Demo admin `admin@kaamnow.local` exists in the dev database (remove before sharing the environment).
+- Demo admin `admin@zludo.local` exists in the dev database (remove before sharing the environment).
 - Per-IP admin login throttle will collapse to one key behind a proxy (S7).
 - Store billing policy risk for the contact subscription (B6).
 

@@ -77,8 +77,17 @@
                 <tr>
                   <td>
                     <div class="skill-name">
-                      <b>{{ skill.names.en }}</b
-                      ><small>{{ skill.id }} <span>·</span> {{ skill.names.kn }}</small>
+                      @if (imageUrl(skill); as src) {
+                        <img class="skill-thumb" [src]="src" alt="" />
+                      } @else {
+                        <span class="skill-thumb empty" title="No image">{{
+                          skill.names.en.charAt(0)
+                        }}</span>
+                      }
+                      <div>
+                        <b>{{ skill.names.en }}</b
+                        ><small>{{ skill.id }} <span>·</span> {{ skill.names.kn }}</small>
+                      </div>
                     </div>
                   </td>
                   <td>
@@ -133,7 +142,7 @@
     <div
       class="modal-backdrop"
       role="presentation"
-      (click)="$event.target === $event.currentTarget && !saving() && modalOpen.set(false)"
+      (click)="$event.target === $event.currentTarget && !saving() && closeModal()"
     >
       <section class="modal" role="dialog" aria-modal="true" aria-labelledby="skill-dialog-title">
         <div class="modal-head">
@@ -144,7 +153,7 @@
           <button
             class="close"
             aria-label="Close"
-            (click)="modalOpen.set(false)"
+            (click)="closeModal()"
             [disabled]="saving()"
           >
             <ng-icon name="lucideX" size="18" />
@@ -236,6 +245,28 @@
                 required
             /></label>
           </div>
+          <div class="image-field">
+            @if (imagePreview(); as preview) {
+              <img class="image-preview" [src]="preview" alt="Skill image preview" />
+            } @else {
+              <span class="image-preview empty">No image</span>
+            }
+            <div>
+              <b>Skill image{{ editing() ? '' : ' (required)' }}</b>
+              <small>JPEG, PNG or WebP, up to 512 KB.</small>
+              <label class="image-pick"
+                >{{ imagePreview() ? 'Replace image' : 'Choose image' }}
+                <input
+                  type="file"
+                  name="skillImage"
+                  accept="image/jpeg,image/png,image/webp"
+                  (change)="chooseImage($event)"
+              /></label>
+              @if (imageError()) {
+                <span class="image-error" role="alert">{{ imageError() }}</span>
+              }
+            </div>
+          </div>
           <label class="active-check"
             ><input type="checkbox" name="isActive" [(ngModel)]="isActive" /> Available in the
             active catalog</label
@@ -244,7 +275,7 @@
             <button
               type="button"
               class="cancel"
-              (click)="modalOpen.set(false)"
+              (click)="closeModal()"
               [disabled]="saving()"
             >
               Cancel</button

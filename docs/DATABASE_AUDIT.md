@@ -35,8 +35,8 @@ Users, workers, businesses, worker skills, plans, subscriptions, payments, conta
 ## Data integrity checks performed
 
 - `\dt` shows all seven tables after migration in a fresh volume.
-- DB integration test inserts, updates and audits skills and verifies the mobile catalog in a throwaway database `kaamnow_test`.
+- DB integration test inserts, updates and audits skills and verifies the mobile catalog in a throwaway database `zludo_test`.
 
 ## Safety notes
 
-No destructive migration exists. Do not run `docker compose down -v`, which deletes the database volume `own_app_kaamnow_postgres`. Earlier development used a separate volume `server_kaamnow_postgres` from `server/docker-compose.yml`; it is not used by the root compose file.
+No destructive migration exists. Do not run `docker compose down -v`, which deletes the database volume `own_app_zludo_postgres`. Earlier development used a separate volume `server_zludo_postgres` from `server/docker-compose.yml`; it is not used by the root compose file.

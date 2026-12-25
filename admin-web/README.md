@@ -1,4 +1,4 @@
-# KaamNow Admin Web
+# Zludo Admin Web
 
 Standalone Angular 22 + TypeScript admin frontend. It talks to the existing Node HTTP server through same-origin `/api/admin/v1` APIs. No browser code connects to PostgreSQL. This repository still does not contain persistent worker/business accounts, real payment-provider history, production mobile authentication, hosting, or all requested admin modules; do not expose the reference server publicly or treat this milestone as production-ready.
 

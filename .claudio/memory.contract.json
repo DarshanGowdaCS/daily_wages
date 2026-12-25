@@ -3,7 +3,7 @@
   "workspaceId": "99f64cb064339d15",
   "workspaceName": "Own_app",
   "enabled": true,
-  "updatedAt": "2026-12-25T07:55:44.067Z",
+  "updatedAt": "2026-12-25T17:16:28.730Z",
   "detectedStack": {
     "languages": [
       "JavaScript/TypeScript",
@@ -30,11 +30,13 @@
       "server/start": "node server.js",
       "server/test": "node --test",
       "server/migrate": "node admin/migrate.js",
-      "server/admin:create": "node admin/create-admin.js"
+      "server/admin:create": "node admin/create-admin.js",
+      "server/migrate:pg-to-mongo": "node migration/pg-to-mongo.js"
     },
     "importantDirs": [
       "admin-web",
       "server",
+      "KaamNow_Demo/tools",
       "my_app/android"
     ],
     "sensitiveFiles": []
@@ -54,6 +56,18 @@
           "file": "docker-compose.yml"
         },
         "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+      },
+      {
+        "id": "8409633915afb61a",
+        "text": "Multi-service repo orchestrated via docker-compose.yml. Services: mongo, mongo-init, postgres, api, admin-web.",
+        "kind": "fact",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "docker-compose.yml"
+        },
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       }
     ],
     "codingConventions": [],
@@ -68,7 +82,7 @@
         "evidence": {
           "file": "admin-web/.env.example"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       },
       {
         "id": "fec2dbb5509a0ce5",
@@ -80,7 +94,7 @@
         "evidence": {
           "file": "admin-web/src/app/auth/login-page.ts"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       },
       {
         "id": "f7a53a7344d813ab",
@@ -92,7 +106,7 @@
         "evidence": {
           "file": "admin-web/src/app/core/auth.guard.ts"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       },
       {
         "id": "8fcc94a743b22e05",
@@ -104,7 +118,7 @@
         "evidence": {
           "file": "admin-web/src/app/core/auth.service.ts"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       },
       {
         "id": "4f2a89e16752480f",
@@ -116,7 +130,7 @@
         "evidence": {
           "file": "admin-web/src/app/core/permission.guard.ts"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       },
       {
         "id": "e9c1a2dafbb371ae",
@@ -128,7 +142,7 @@
         "evidence": {
           "file": "admin-web/src/app/dashboard/dashboard-page.ts"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       },
       {
         "id": "0ff1df2325e49185",
@@ -140,7 +154,7 @@
         "evidence": {
           "file": "server/.env.example"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       },
       {
         "id": "c9a983e512907b59",
@@ -152,7 +166,7 @@
         "evidence": {
           "file": "server/admin/001_admin_foundation.sql"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        "lastVerifiedAt": "2026-12-25T09:07:51.406Z"
       },
       {
         "id": "61dbe07330e41a32",
@@ -164,7 +178,7 @@
         "evidence": {
           "file": "server/admin/api.js"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       },
       {
         "id": "57cbc773c97e29fb",
@@ -176,7 +190,7 @@
         "evidence": {
           "file": "server/admin/create-admin.js"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       },
       {
         "id": "aad6bba9bba097b5",
@@ -188,7 +202,7 @@
         "evidence": {
           "file": "server/admin/database.js"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       },
       {
         "id": "4de45fec1de260bb",
@@ -200,7 +214,7 @@
         "evidence": {
           "file": "server/admin/migrate.js"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       },
       {
         "id": "74f2fe8c984c8020",
@@ -212,7 +226,7 @@
         "evidence": {
           "file": "server/admin/permissions.js"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       },
       {
         "id": "19f88c53050ce047",
@@ -224,7 +238,7 @@
         "evidence": {
           "file": "server/admin/security.js"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       },
       {
         "id": "8691ba101075918d",
@@ -236,7 +250,7 @@
         "evidence": {
           "file": "server/admin/api.test.js"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       },
       {
         "id": "b73223e7cee1ccdf",
@@ -248,7 +262,7 @@
         "evidence": {
           "file": ".env"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       },
       {
         "id": "215daa5397b3a65e",
@@ -260,7 +274,7 @@
         "evidence": {
           "file": "server/admin/002_mobile_domain.sql"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        "lastVerifiedAt": "2026-12-25T09:07:51.406Z"
       },
       {
         "id": "d2d91991e7916b77",
@@ -272,7 +286,7 @@
         "evidence": {
           "file": "server/mobile/auth.js"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       },
       {
         "id": "bb3abf7608ad54e2",
@@ -284,7 +298,7 @@
         "evidence": {
           "file": "server/admin/003_account_lifecycle.sql"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        "lastVerifiedAt": "2026-12-25T09:07:51.406Z"
       },
       {
         "id": "00f394cdaed71967",
@@ -296,7 +310,7 @@
         "evidence": {
           "file": "server/admin/records.js"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       },
       {
         "id": "82aab41754d1b5e1",
@@ -308,7 +322,7 @@
         "evidence": {
           "file": "server/admin/records.test.js"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       },
       {
         "id": "998fd25cc35dad2f",
@@ -320,7 +334,67 @@
         "evidence": {
           "file": "server/admin/004_profile_photos.sql"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        "lastVerifiedAt": "2026-12-25T09:07:51.406Z"
+      },
+      {
+        "id": "c1739a932005ca62",
+        "text": "Admin area: server/admin/005_store_transactions.sql",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/admin/005_store_transactions.sql"
+        },
+        "lastVerifiedAt": "2026-12-25T09:07:51.406Z"
+      },
+      {
+        "id": "9b8cbce40c926330",
+        "text": "Admin area: server/admin/006_skill_images.sql",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/admin/006_skill_images.sql"
+        },
+        "lastVerifiedAt": "2026-12-25T09:07:51.406Z"
+      },
+      {
+        "id": "669eb5d8373634d8",
+        "text": "Database migrations: server/migration/pg-to-mongo.js",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/migration/pg-to-mongo.js"
+        },
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
+      },
+      {
+        "id": "a9dd4a8345d08ab6",
+        "text": "Database migrations: server/migration/benchmark-search.js",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/migration/benchmark-search.js"
+        },
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
+      },
+      {
+        "id": "c5157cb79eac67d4",
+        "text": "Database migrations: server/migration/pg-to-mongo.test.js",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/migration/pg-to-mongo.test.js"
+        },
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       }
     ],
     "forbiddenActions": [
@@ -359,6 +433,69 @@
         "confidence": "confirmed",
         "scope": "workspace",
         "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+      },
+      {
+        "id": "f0e8c108fede60e0",
+        "text": "Never log or commit values for env names: MONGO_APP_PASSWORD, KAAMNOW_TEST_DATABASE_URL, KAAMNOW_TEST_ENCRYPTION_KEY, ADMIN_ENCRYPTION_KEY, MOBILE_AUTH_SECRET, PAYMENT_WEBHOOK_SECRET.",
+        "kind": "constraint",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "lastVerifiedAt": "2026-12-25T09:07:51.407Z"
+      },
+      {
+        "id": "41ea939e1be5a48b",
+        "text": "Never log or commit values for env names: MONGO_APP_PASSWORD, KAAMNOW_TEST_ENCRYPTION_KEY, ADMIN_ENCRYPTION_KEY, MOBILE_AUTH_SECRET, PAYMENT_WEBHOOK_SECRET.",
+        "kind": "constraint",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "lastVerifiedAt": "2026-12-25T09:17:17.871Z"
+      },
+      {
+        "id": "b125b198891543a9",
+        "text": "Never log or commit values for env names: MONGO_APP_PASSWORD, KAAMNOW_TEST_ENCRYPTION_KEY, ADMIN_ENCRYPTION_KEY, LEGACY_DATABASE_URL, MOBILE_AUTH_SECRET, PAYMENT_WEBHOOK_SECRET.",
+        "kind": "constraint",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "lastVerifiedAt": "2026-12-25T09:25:55.593Z"
+      },
+      {
+        "id": "99cf1740f4891a08",
+        "text": "Never log or commit values for env names: MONGO_APP_PASSWORD, KAAMNOW_TEST_ENCRYPTION_KEY, ADMIN_ENCRYPTION_KEY, LEGACY_DATABASE_URL, KAAMNOW_TEST_LEGACY_DATABASE_URL, MOBILE_AUTH_SECRET, PAYMENT_WEBHOOK_SECRET.",
+        "kind": "constraint",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "lastVerifiedAt": "2026-12-25T13:43:44.843Z"
+      },
+      {
+        "id": "fce830f8d7927722",
+        "text": "Never log or commit values for env names: DEMO_ADMIN_PASSWORD, DEMO_ADMIN_MFA_SECRET, MONGO_APP_PASSWORD, KAAMNOW_TEST_ENCRYPTION_KEY, ADMIN_ENCRYPTION_KEY, LEGACY_DATABASE_URL, KAAMNOW_TEST_LEGACY_DATABASE_URL, MOBILE_AUTH_SECRET.",
+        "kind": "constraint",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "lastVerifiedAt": "2026-12-25T14:02:22.374Z"
+      },
+      {
+        "id": "dae89813c3d0abff",
+        "text": "Never log or commit values for env names: DEMO_ADMIN_PASSWORD, DEMO_ADMIN_MFA_SECRET, MONGO_INITDB_ROOT_PASSWORD, DEMO_WEBHOOK_SECRET, MONGO_APP_PASSWORD, KAAMNOW_TEST_ENCRYPTION_KEY, ADMIN_ENCRYPTION_KEY, LEGACY_DATABASE_URL.",
+        "kind": "constraint",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "lastVerifiedAt": "2026-12-25T17:11:47.127Z"
+      },
+      {
+        "id": "3b65c45334aef13f",
+        "text": "Never log or commit values for env names: DEMO_ADMIN_PASSWORD, DEMO_ADMIN_MFA_SECRET, MONGO_INITDB_ROOT_PASSWORD, DEMO_WEBHOOK_SECRET, MONGO_APP_PASSWORD, ZLUDO_TEST_ENCRYPTION_KEY, ADMIN_ENCRYPTION_KEY, LEGACY_DATABASE_URL.",
+        "kind": "constraint",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       }
     ],
     "allowedCommands": [
@@ -390,7 +527,7 @@
         "appliesTo": [
           "admin-web"
         ],
-        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       },
       {
         "id": "40c35c8dcda15a03",
@@ -405,7 +542,7 @@
         "appliesTo": [
           "admin-web"
         ],
-        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       },
       {
         "id": "7988fa7dd011a503",
@@ -420,7 +557,7 @@
         "appliesTo": [
           "server"
         ],
-        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       },
       {
         "id": "0824314c5f47f9cb",
@@ -435,7 +572,7 @@
         "appliesTo": [
           "server"
         ],
-        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       },
       {
         "id": "c1d349d9142b0f30",
@@ -450,7 +587,7 @@
         "appliesTo": [
           "admin-web"
         ],
-        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       }
     ],
     "businessRules": [],
@@ -465,7 +602,7 @@
         "evidence": {
           "file": "server/Dockerfile"
         },
-        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       }
     ],
     "testingExpectations": [],
@@ -481,6 +618,18 @@
           "file": "docker-compose.yml"
         },
         "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+      },
+      {
+        "id": "50abf4b96ced6709",
+        "text": "This repo orchestrates multiple services (mongo, mongo-init, postgres, api, admin-web). Check the relevant service directory before editing.",
+        "kind": "constraint",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "docker-compose.yml"
+        },
+        "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
       }
     ],
     "openQuestions": []
@@ -531,7 +680,7 @@
           "appliesTo": [
             "admin-web"
           ],
-          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+          "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
         },
         {
           "id": "admin-web:constraint:Use npm as package manager.",
@@ -546,7 +695,7 @@
           "appliesTo": [
             "admin-web"
           ],
-          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+          "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
         },
         {
           "id": "admin-web:convention:Tests use Vitest.",
@@ -561,7 +710,7 @@
           "appliesTo": [
             "admin-web"
           ],
-          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+          "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
         },
         {
           "id": "admin-web:command:npm run start -> ng serve --proxy-config",
@@ -576,7 +725,7 @@
           "appliesTo": [
             "admin-web"
           ],
-          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+          "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
         },
         {
           "id": "admin-web:command:npm run build -> ng build",
@@ -591,7 +740,7 @@
           "appliesTo": [
             "admin-web"
           ],
-          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+          "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
         },
         {
           "id": "admin-web:command:npm run test -> ng test",
@@ -606,7 +755,7 @@
           "appliesTo": [
             "admin-web"
           ],
-          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+          "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
         },
         {
           "id": "admin-web:constraint:Project ships with Docker. Verify Docker",
@@ -621,13 +770,13 @@
           "appliesTo": [
             "admin-web"
           ],
-          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+          "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
         }
       ]
     },
     {
       "path": "server",
-      "name": "kaamnow-api",
+      "name": "zludo-api",
       "detectedStack": {
         "languages": [
           "JavaScript/TypeScript"
@@ -644,15 +793,16 @@
           "start": "node server.js",
           "test": "node --test",
           "migrate": "node admin/migrate.js",
-          "admin:create": "node admin/create-admin.js"
+          "admin:create": "node admin/create-admin.js",
+          "migrate:pg-to-mongo": "node migration/pg-to-mongo.js"
         },
         "importantDirs": [],
         "sensitiveFiles": []
       },
       "items": [
         {
-          "id": "server:fact:Project name: kaamnow-api",
-          "text": "Project name: kaamnow-api",
+          "id": "server:fact:Project name: zludo-api",
+          "text": "Project name: zludo-api",
           "kind": "fact",
           "source": "repo_detected",
           "confidence": "confirmed",
@@ -663,7 +813,7 @@
           "appliesTo": [
             "server"
           ],
-          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+          "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
         },
         {
           "id": "server:command:npm run start -> node server.js",
@@ -678,7 +828,7 @@
           "appliesTo": [
             "server"
           ],
-          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+          "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
         },
         {
           "id": "server:command:npm run test -> node --test",
@@ -693,7 +843,7 @@
           "appliesTo": [
             "server"
           ],
-          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+          "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
         },
         {
           "id": "server:command:npm run migrate -> node admin/migrate.js",
@@ -708,7 +858,22 @@
           "appliesTo": [
             "server"
           ],
-          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+          "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
+        },
+        {
+          "id": "server:command:npm run migrate:pg-to-mongo -> node migr",
+          "text": "npm run migrate:pg-to-mongo -> node migration/pg-to-mongo.js",
+          "kind": "command",
+          "source": "repo_detected",
+          "confidence": "confirmed",
+          "scope": "package",
+          "evidence": {
+            "file": "server/package.json"
+          },
+          "appliesTo": [
+            "server"
+          ],
+          "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
         },
         {
           "id": "server:constraint:Project ships with Docker. Verify Docker",
@@ -723,7 +888,7 @@
           "appliesTo": [
             "server"
           ],
-          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+          "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
         },
         {
           "id": "server:fact:Multi-service repo orchestrated via dock",
@@ -738,7 +903,7 @@
           "appliesTo": [
             "server"
           ],
-          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+          "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
         },
         {
           "id": "server:constraint:This repo orchestrates multiple services",
@@ -753,7 +918,74 @@
           "appliesTo": [
             "server"
           ],
-          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+          "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
+        }
+      ]
+    },
+    {
+      "path": "KaamNow_Demo/tools",
+      "name": "zludo-demo-tools",
+      "detectedStack": {
+        "languages": [
+          "JavaScript/TypeScript"
+        ],
+        "frameworks": [],
+        "packageManager": "npm",
+        "uiLibraries": [],
+        "orm": [],
+        "authLibraries": [],
+        "validationLibraries": [],
+        "paymentLibraries": [],
+        "testTools": [],
+        "scripts": {},
+        "importantDirs": [],
+        "sensitiveFiles": []
+      },
+      "items": [
+        {
+          "id": "KaamNow_Demo/tools:fact:Project name: zludo-demo-tools",
+          "text": "Project name: zludo-demo-tools",
+          "kind": "fact",
+          "source": "repo_detected",
+          "confidence": "confirmed",
+          "scope": "package",
+          "evidence": {
+            "file": "KaamNow_Demo/tools/package.json"
+          },
+          "appliesTo": [
+            "KaamNow_Demo/tools"
+          ],
+          "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
+        },
+        {
+          "id": "KaamNow_Demo/tools:fact:Multi-service repo orchestrated via dock",
+          "text": "Multi-service repo orchestrated via docker-compose.demo.yml. Services: demo-api.",
+          "kind": "fact",
+          "source": "repo_detected",
+          "confidence": "confirmed",
+          "scope": "package",
+          "evidence": {
+            "file": "KaamNow_Demo/tools/docker-compose.demo.yml"
+          },
+          "appliesTo": [
+            "KaamNow_Demo/tools"
+          ],
+          "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
+        },
+        {
+          "id": "KaamNow_Demo/tools:constraint:This repo orchestrates multiple services",
+          "text": "This repo orchestrates multiple services (demo-api). Check the relevant service directory before editing.",
+          "kind": "constraint",
+          "source": "repo_detected",
+          "confidence": "confirmed",
+          "scope": "package",
+          "evidence": {
+            "file": "KaamNow_Demo/tools/docker-compose.demo.yml"
+          },
+          "appliesTo": [
+            "KaamNow_Demo/tools"
+          ],
+          "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
         }
       ]
     },
@@ -790,7 +1022,7 @@
           "appliesTo": [
             "my_app/android"
           ],
-          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+          "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
         },
         {
           "id": "my_app/android:command:./gradlew build / ./gradlew test / ./gra",
@@ -805,7 +1037,7 @@
           "appliesTo": [
             "my_app/android"
           ],
-          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+          "lastVerifiedAt": "2026-12-25T17:16:28.729Z"
         }
       ]
     }

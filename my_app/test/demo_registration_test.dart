@@ -3,12 +3,12 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:my_app/account_api.dart';
-import 'package:my_app/app_state.dart';
-import 'package:my_app/main.dart';
-import 'package:my_app/photo_picker.dart';
-import 'package:my_app/profile_widgets.dart';
-import 'package:my_app/session_store.dart';
+import 'package:zludo/account_api.dart';
+import 'package:zludo/app_state.dart';
+import 'package:zludo/main.dart';
+import 'package:zludo/photo_picker.dart';
+import 'package:zludo/profile_widgets.dart';
+import 'package:zludo/session_store.dart';
 
 import 'login_helpers.dart';
 
@@ -53,7 +53,7 @@ void main() {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.5;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(const KaamNowApp());
+    await tester.pumpWidget(const ZludoApp());
 
     await loginFlow(tester, 'I Want to Work', stopAtPhone: true);
     await submitCode(tester);

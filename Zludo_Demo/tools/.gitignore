@@ -1,0 +1,8 @@
+*
+!.gitignore
+!*.py
+!*.js
+!*.yml
+!package.json
+node_modules/
+.demo-credentials

@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:my_app/job_request.dart';
-import 'package:my_app/models.dart';
-import 'package:my_app/worker_directory.dart';
+import 'package:zludo/job_request.dart';
+import 'package:zludo/models.dart';
+import 'package:zludo/worker_directory.dart';
 
 JobRequest jobRequest({
   String id = 'r1',

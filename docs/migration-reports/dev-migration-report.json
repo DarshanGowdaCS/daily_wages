@@ -1,0 +1,287 @@
+{
+  "startedAt": "2026-12-25T09:27:38.932Z",
+  "mode": "copy",
+  "copy": {
+    "admin_users": {
+      "read": 1,
+      "inserted": 1,
+      "alreadyPresent": 0
+    },
+    "admin_sessions": {
+      "read": 1,
+      "inserted": 1,
+      "alreadyPresent": 0
+    },
+    "skills": {
+      "read": 14,
+      "inserted": 14,
+      "alreadyPresent": 0
+    },
+    "subscription_plans": {
+      "read": 3,
+      "inserted": 3,
+      "alreadyPresent": 0
+    },
+    "mobile_users": {
+      "read": 7,
+      "inserted": 7,
+      "alreadyPresent": 0
+    },
+    "mobile_sessions": {
+      "read": 1,
+      "inserted": 1,
+      "alreadyPresent": 0
+    },
+    "workers": {
+      "read": 6,
+      "inserted": 6,
+      "alreadyPresent": 0
+    },
+    "businesses": {
+      "read": 1,
+      "inserted": 1,
+      "alreadyPresent": 0
+    },
+    "purchases": {
+      "read": 0,
+      "inserted": 0,
+      "alreadyPresent": 0
+    },
+    "subscriptions": {
+      "read": 0,
+      "inserted": 0,
+      "alreadyPresent": 0
+    },
+    "contact_events": {
+      "read": 0,
+      "inserted": 0,
+      "alreadyPresent": 0
+    },
+    "account_deletions": {
+      "read": 0,
+      "inserted": 0,
+      "alreadyPresent": 0
+    },
+    "media_assets": {
+      "read": 1,
+      "inserted": 1,
+      "alreadyPresent": 0
+    },
+    "admin_audit_events": {
+      "read": 3,
+      "inserted": 3,
+      "alreadyPresent": 0
+    }
+  },
+  "validation": {
+    "ok": true,
+    "checks": [
+      {
+        "name": "admin_users: every source row present with identical values",
+        "ok": true,
+        "detail": "source 1, missing 0, different 0"
+      },
+      {
+        "name": "admin_users: count match",
+        "ok": true,
+        "detail": "source 1, mongo 1"
+      },
+      {
+        "name": "admin_sessions: every source row present with identical values",
+        "ok": true,
+        "detail": "source 1, missing 0, different 0"
+      },
+      {
+        "name": "admin_sessions: count match",
+        "ok": true,
+        "detail": "source 1, mongo 1"
+      },
+      {
+        "name": "skills: every source row present with identical values",
+        "ok": true,
+        "detail": "source 14, missing 0, different 0"
+      },
+      {
+        "name": "skills: count match",
+        "ok": true,
+        "detail": "source 14, mongo 14"
+      },
+      {
+        "name": "subscription_plans: every source row present with identical values",
+        "ok": true,
+        "detail": "source 3, missing 0, different 0"
+      },
+      {
+        "name": "subscription_plans: count match",
+        "ok": true,
+        "detail": "source 3, mongo 3"
+      },
+      {
+        "name": "mobile_users: every source row present with identical values",
+        "ok": true,
+        "detail": "source 7, missing 0, different 0"
+      },
+      {
+        "name": "mobile_users: count match",
+        "ok": true,
+        "detail": "source 7, mongo 7"
+      },
+      {
+        "name": "mobile_sessions: every source row present with identical values",
+        "ok": true,
+        "detail": "source 1, missing 0, different 0"
+      },
+      {
+        "name": "mobile_sessions: count match",
+        "ok": true,
+        "detail": "source 1, mongo 1"
+      },
+      {
+        "name": "workers: every source row present with identical values",
+        "ok": true,
+        "detail": "source 6, missing 0, different 0"
+      },
+      {
+        "name": "workers: count match",
+        "ok": true,
+        "detail": "source 6, mongo 6"
+      },
+      {
+        "name": "businesses: every source row present with identical values",
+        "ok": true,
+        "detail": "source 1, missing 0, different 0"
+      },
+      {
+        "name": "businesses: count match",
+        "ok": true,
+        "detail": "source 1, mongo 1"
+      },
+      {
+        "name": "purchases: every source row present with identical values",
+        "ok": true,
+        "detail": "source 0, missing 0, different 0"
+      },
+      {
+        "name": "purchases: count match",
+        "ok": true,
+        "detail": "source 0, mongo 0"
+      },
+      {
+        "name": "subscriptions: every source row present with identical values",
+        "ok": true,
+        "detail": "source 0, missing 0, different 0"
+      },
+      {
+        "name": "subscriptions: count match",
+        "ok": true,
+        "detail": "source 0, mongo 0"
+      },
+      {
+        "name": "contact_events: every source row present with identical values",
+        "ok": true,
+        "detail": "source 0, missing 0, different 0"
+      },
+      {
+        "name": "contact_events: count match",
+        "ok": true,
+        "detail": "source 0, mongo 0"
+      },
+      {
+        "name": "account_deletions: every source row present with identical values",
+        "ok": true,
+        "detail": "source 0, missing 0, different 0"
+      },
+      {
+        "name": "account_deletions: count match",
+        "ok": true,
+        "detail": "source 0, mongo 0"
+      },
+      {
+        "name": "media_assets: every source row present with identical values",
+        "ok": true,
+        "detail": "source 1, missing 0, different 0"
+      },
+      {
+        "name": "media_assets: count match",
+        "ok": true,
+        "detail": "source 1, mongo 1"
+      },
+      {
+        "name": "admin_audit_events: every source row present with identical values",
+        "ok": true,
+        "detail": "source 3, missing 0, different 0"
+      },
+      {
+        "name": "admin_audit_events: count match",
+        "ok": true,
+        "detail": "source 3, mongo 3"
+      },
+      {
+        "name": "relationship: workers.user_id -> mobile_users",
+        "ok": true,
+        "detail": "0 orphan(s)"
+      },
+      {
+        "name": "relationship: businesses -> mobile_users",
+        "ok": true,
+        "detail": "0 orphan(s)"
+      },
+      {
+        "name": "relationship: purchases.business_id -> mobile_users",
+        "ok": true,
+        "detail": "0 orphan(s)"
+      },
+      {
+        "name": "relationship: subscriptions.business_id -> mobile_users",
+        "ok": true,
+        "detail": "0 orphan(s)"
+      },
+      {
+        "name": "relationship: contact_events.subscription_id -> subscriptions",
+        "ok": true,
+        "detail": "0 orphan(s)"
+      },
+      {
+        "name": "relationship: contact_events.worker_id -> workers",
+        "ok": true,
+        "detail": "0 orphan(s)"
+      },
+      {
+        "name": "relationship: mobile_sessions.user_id -> mobile_users",
+        "ok": true,
+        "detail": "0 orphan(s)"
+      },
+      {
+        "name": "relationship: admin_sessions.admin_id -> admin_users",
+        "ok": true,
+        "detail": "0 orphan(s)"
+      },
+      {
+        "name": "relationship: worker skills exist in skills",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "images: bytes in object storage equal the source",
+        "ok": true,
+        "detail": "1 image(s), 0 problem(s)"
+      },
+      {
+        "name": "counter workers >= max source id",
+        "ok": true,
+        "detail": "max 6, counter 6"
+      },
+      {
+        "name": "counter subscriptions >= max source id",
+        "ok": true,
+        "detail": "max 0, counter 0"
+      },
+      {
+        "name": "counter admin_audit_events >= max source id",
+        "ok": true,
+        "detail": "max 3, counter 3"
+      }
+    ]
+  },
+  "finishedAt": "2026-12-25T09:27:39.221Z"
+}

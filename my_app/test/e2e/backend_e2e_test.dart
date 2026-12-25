@@ -1,14 +1,14 @@
 // End to end: the real HTTP clients against the reference backend in /server.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:my_app/account_api.dart';
-import 'package:my_app/contact_access.dart';
-import 'package:my_app/http_backend.dart';
-import 'package:my_app/incoming_requests.dart';
-import 'package:my_app/job_request.dart';
-import 'package:my_app/models.dart';
-import 'package:my_app/request_flow.dart';
-import 'package:my_app/worker_directory.dart';
+import 'package:zludo/account_api.dart';
+import 'package:zludo/contact_access.dart';
+import 'package:zludo/http_backend.dart';
+import 'package:zludo/incoming_requests.dart';
+import 'package:zludo/job_request.dart';
+import 'package:zludo/models.dart';
+import 'package:zludo/request_flow.dart';
+import 'package:zludo/worker_directory.dart';
 
 import 'dev_backend.dart';
 
