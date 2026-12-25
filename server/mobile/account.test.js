@@ -155,6 +155,34 @@ test(
     });
     assert.equal(c2.status, 409);
 
+    // --- profile picture: type is judged by content, links rotate, deletion erases ---
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), crypto.randomBytes(64)]);
+    const putPhoto = (token, body) =>
+      fetch(base + "/me/photo", {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "image/jpeg" },
+        body,
+      });
+    assert.equal((await putPhoto("bad", jpeg)).status, 401);
+    assert.equal((await putPhoto(again.accessToken, Buffer.from("<script>alert(1)</script>"))).status, 400);
+    assert.equal((await putPhoto(again.accessToken, Buffer.alloc(2 * 1024 * 1024 + 1, 0xff))).status, 413);
+    const up1 = await putPhoto(again.accessToken, jpeg);
+    assert.equal(up1.status, 200);
+    const url1 = (await up1.json()).url;
+    assert.match(url1, /^\/photos\/[0-9a-f-]{36}$/);
+    const served = await fetch(base + url1);
+    assert.equal(served.status, 200);
+    assert.equal(served.headers.get("content-type"), "image/jpeg");
+    assert.equal(served.headers.get("x-content-type-options"), "nosniff");
+    assert.deepEqual(Buffer.from(await served.arrayBuffer()), jpeg);
+    const url2 = (await (await putPhoto(again.accessToken, jpeg)).json()).url;
+    assert.notEqual(url1, url2);
+    assert.equal((await fetch(base + url1)).status, 404, "a replaced link stops working");
+    assert.equal((await fetch(base + "/photos/not-an-id")).status, 404);
+    assert.equal((await call("DELETE", "/me/photo", { token: again.accessToken })).status, 204);
+    assert.equal((await fetch(base + url2)).status, 404);
+    const url3 = (await (await putPhoto(again.accessToken, jpeg)).json()).url;
+
     // --- deletion needs a fresh code and a one-time proof ---
     await call("PUT", "/workers/me/profile", {
       token: again.accessToken,
@@ -189,6 +217,7 @@ test(
     });
     assert.equal(gone.status, 200);
     assert.equal(gone.body.status, "completed");
+    assert.equal((await fetch(base + url3)).status, 404, "deletion erases the picture");
     assert.equal(
       (await call("POST", "/account/deletion", { token: again.accessToken, body: { reauthToken: proof.body.reauthToken } })).status,
       401,

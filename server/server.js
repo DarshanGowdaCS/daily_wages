@@ -252,6 +252,24 @@ function createServer(options = {}) {
     });
   }
 
+  function readBinary(req, max) {
+    return new Promise((resolve, reject) => {
+      let size = 0;
+      const chunks = [];
+      req.on("data", (c) => {
+        size += c.length;
+        if (size > max) {
+          reject(new Error("too large"));
+          req.destroy();
+        } else {
+          chunks.push(c);
+        }
+      });
+      req.on("end", () => resolve(Buffer.concat(chunks)));
+      req.on("error", reject);
+    });
+  }
+
   function parseJson(raw) {
     if (raw.length === 0) return {};
     try {
@@ -386,8 +404,40 @@ function createServer(options = {}) {
       }
     }
 
+    // Profile pictures are public by an unguessable link so the app can show them
+    // like any image; the link changes on every upload.
+    if (mobileAccount && req.method === "GET" && path.startsWith("/photos/")) {
+      const photo = await mobileAccount.readPhoto(path.slice("/photos/".length));
+      if (!photo) return reply(res, 404, { error: "not found" });
+      res.writeHead(200, {
+        "Content-Type": photo.mime,
+        "Content-Length": photo.bytes.length,
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'",
+      });
+      return res.end(photo.bytes);
+    }
+
     const user = await auth(req);
     if (!user) return reply(res, 401, { error: "unauthorized" });
+
+    if (mobileAccount && path === "/me/photo" && user.userId) {
+      if (req.method === "PUT") {
+        let bytes;
+        try {
+          bytes = await readBinary(req, 2 * 1024 * 1024);
+        } catch {
+          return reply(res, 413, { error: "invalid_photo" });
+        }
+        const out = await mobileAccount.putPhoto(user, bytes);
+        return reply(res, out.status, out.body);
+      }
+      if (req.method === "DELETE") {
+        const out = await mobileAccount.removePhoto(user);
+        return reply(res, out.status, out.body);
+      }
+    }
 
     if (mobileAccount && (path === "/me" || path.startsWith("/account/"))) {
       if (!user.userId) return reply(res, 403, { error: "forbidden" });

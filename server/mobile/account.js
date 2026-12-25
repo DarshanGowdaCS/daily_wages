@@ -230,6 +230,7 @@ function createMobileAccount({ pool, auth, log = () => {} }) {
         [user.id, t],
       );
       if (w.rows[0]) await c.query("DELETE FROM worker_skills WHERE worker_id = $1", [w.rows[0].id]);
+      await c.query("DELETE FROM mobile_photos WHERE user_id = $1", [user.id]);
       await c.query(
         "UPDATE businesses SET business_name = '', address = '', updated_at = $2 WHERE user_id = $1",
         [user.id, t],
@@ -243,7 +244,51 @@ function createMobileAccount({ pool, auth, log = () => {} }) {
     });
   }
 
+  // --- profile picture ---
+
+  const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+
+  // The file type comes from the first bytes, never from the client's header.
+  function imageMime(b) {
+    if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+    if (b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47)
+      return "image/png";
+    return null;
+  }
+
+  async function putPhoto(session, bytes) {
+    const mime = Buffer.isBuffer(bytes) ? imageMime(bytes) : null;
+    if (!mime || bytes.length > MAX_PHOTO_BYTES) return bad("invalid_photo");
+    const photoId = crypto.randomUUID();
+    const { rowCount } = await pool.query(
+      `INSERT INTO mobile_photos(user_id, photo_id, mime, bytes, updated_at)
+       SELECT u.id, $2, $3, $4, $5 FROM mobile_users u WHERE u.id = $1 AND u.status = 'active'
+       ON CONFLICT (user_id) DO UPDATE SET photo_id = EXCLUDED.photo_id, mime = EXCLUDED.mime,
+         bytes = EXCLUDED.bytes, updated_at = EXCLUDED.updated_at`,
+      [session.userId, photoId, mime, bytes, at(now())],
+    );
+    if (!rowCount) return bad("unauthorized", 401);
+    return { status: 200, body: { url: `/photos/${photoId}` } };
+  }
+
+  async function removePhoto(session) {
+    await pool.query("DELETE FROM mobile_photos WHERE user_id = $1", [session.userId]);
+    return { status: 204 };
+  }
+
+  async function readPhoto(photoId) {
+    if (!/^[0-9a-f-]{36}$/i.test(photoId)) return null;
+    const { rows } = await pool.query(
+      "SELECT mime, bytes FROM mobile_photos WHERE photo_id = $1",
+      [photoId],
+    );
+    return rows[0] ?? null;
+  }
+
   return {
+    putPhoto,
+    removePhoto,
+    readPhoto,
     me,
     updateMe,
     beginPhoneChange,
