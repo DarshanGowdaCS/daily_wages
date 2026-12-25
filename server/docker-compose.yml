@@ -1,20 +1,21 @@
+name: zludo-server
 services:
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: zludo_dev
-      POSTGRES_USER: zludo_dev
+      POSTGRES_DB: zludo
+      POSTGRES_USER: zludo
       POSTGRES_PASSWORD: local_dev_only_change_me
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
-      - zludo_postgres:/var/lib/postgresql/data
+      - postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U zludo_dev -d zludo_dev"]
+      test: ["CMD-SHELL", "pg_isready -U zludo -d zludo"]
       interval: 5s
       timeout: 3s
       retries: 20
 
 volumes:
-  zludo_postgres:
+  postgres:

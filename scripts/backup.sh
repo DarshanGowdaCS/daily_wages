@@ -10,11 +10,11 @@ mkdir -p "$dir"
 umask 077
 
 echo "PostgreSQL (legacy) -> $dir/postgres.dump"
-docker compose exec -T postgres pg_dump -U zludo_dev -Fc zludo_dev > "$dir/postgres.dump"
+docker compose exec -T postgres pg_dump -U zludo -Fc zludo > "$dir/postgres.dump"
 
 echo "MongoDB -> $dir/mongo.archive.gz"
 docker compose exec -T mongo sh -c \
-  'mongodump --quiet --archive --gzip -u zludo_root -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --db zludo_dev' \
+  'mongodump --quiet --archive --gzip -u zludo_root -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --db zludo' \
   > "$dir/mongo.archive.gz"
 
 echo "Media files -> $dir/media.tar.gz"

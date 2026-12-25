@@ -80,7 +80,7 @@ void main() {
   });
 
   group('system dialog to turn location on', () {
-    const channel = MethodChannel('com.tkm.ownapp/location_settings');
+    const channel = MethodChannel('com.zludo.app/location_settings');
 
     Future<EnableResult> ask(Future<Object?> Function() reply) async {
       TestWidgetsFlutterBinding.ensureInitialized();

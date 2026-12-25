@@ -1,4 +1,4 @@
-package com.tkm.ownapp.my_app
+package com.zludo.app
 
 import android.app.Activity
 import android.content.Intent
@@ -63,7 +63,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private companion object {
-        const val CHANNEL = "com.tkm.ownapp/location_settings"
+        const val CHANNEL = "com.zludo.app/location_settings"
         const val REQUEST_CODE = 7842
     }
 }

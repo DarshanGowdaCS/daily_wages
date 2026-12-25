@@ -39,4 +39,4 @@ Users, workers, businesses, worker skills, plans, subscriptions, payments, conta
 
 ## Safety notes
 
-No destructive migration exists. Do not run `docker compose down -v`, which deletes the database volume `own_app_zludo_postgres`. Earlier development used a separate volume `server_zludo_postgres` from `server/docker-compose.yml`; it is not used by the root compose file.
+No destructive migration exists. Do not run `docker compose down -v`, which deletes the database volume `zludo_postgres`. Earlier development used a separate volume `zludo-server_postgres` from `server/docker-compose.yml`; it is not used by the root compose file.

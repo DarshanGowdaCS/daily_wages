@@ -5,10 +5,10 @@
 set -eu
 cd "$(dirname "$0")/.."
 archive=${1:?archive path}
-target=${2:?target database, for example zludo_dev or zludo_restore_check}
+target=${2:?target database, for example zludo or zludo_restore_check}
 [ "${3:-}" = "RESTORE" ] || { echo "Add the word RESTORE as the third argument to confirm."; exit 2; }
 [ -f "$archive" ] || { echo "No such file: $archive"; exit 2; }
 docker compose exec -T mongo sh -c \
-  "mongorestore --quiet --archive --gzip --drop -u zludo_root -p \"\$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --nsFrom 'zludo_dev.*' --nsTo '$target.*'" \
+  "mongorestore --quiet --archive --gzip --drop -u zludo_root -p \"\$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --nsFrom 'zludo.*' --nsTo '$target.*'" \
   < "$archive"
 echo "Restored into $target."

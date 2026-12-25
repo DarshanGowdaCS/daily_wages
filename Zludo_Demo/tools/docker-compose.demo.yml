@@ -1,7 +1,7 @@
 # Isolated demo API: its own database (zludo_demo), no real SMS or payments.
 services:
   demo-api:
-    image: own_app-api
+    image: zludo-api
     restart: "no"
     volumes: []
     environment:

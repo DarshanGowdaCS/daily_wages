@@ -39,3 +39,7 @@ Mobile login, worker availability and skills, search over registered workers, su
 - Replace the in-memory maps with repository functions over `pg`; keep the router.
 - OTP delivery and payments behind small provider interfaces so a provider can be chosen later without touching the routes.
 - Split `server.js` (672 lines) into route modules as part of that work, not before.
+
+## Planned domains (configuration only, not active)
+
+`zludo.com` (site), `admin.zludo.com` (admin console), `api.zludo.com` (API). No DNS, TLS, hosting or CORS/origin settings have been enabled for them; local development continues to use `127.0.0.1`. The app display name is "Zludo" (Android/iOS), the admin console is "Zludo Admin", the application ID is `com.zludo.app`, and the Docker Compose project is `zludo`.

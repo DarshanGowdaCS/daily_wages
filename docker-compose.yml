@@ -1,3 +1,4 @@
+name: zludo
 services:
   # Primary database. A single-node replica set (needed for transactions) with
   # authentication. It is not published to the host; only the api reaches it.
@@ -9,8 +10,8 @@ services:
       MONGO_INITDB_ROOT_USERNAME: zludo_root
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD in .env (openssl rand -hex 24)}
     volumes:
-      - zludo_mongo:/data/db
-      - zludo_mongo_config:/data/configdb
+      - mongo:/data/db
+      - mongo_config:/data/configdb
       - ./mongo:/mongo:ro
     healthcheck:
       test: ["CMD-SHELL", "mongosh --quiet -u zludo_root -p \"$$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval 'db.hello().ok' || exit 1"]
@@ -29,7 +30,7 @@ services:
     environment:
       MONGO_APP_USER: zludo_app
       MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?Set MONGO_APP_PASSWORD in .env (openssl rand -hex 24)}
-      MONGO_DATABASES: zludo_dev,zludo_test,zludo_migration_test
+      MONGO_DATABASES: zludo,zludo_test,zludo_migration_test,zludo_demo
       MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
     volumes:
       - ./mongo:/mongo:ro
@@ -43,13 +44,13 @@ services:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: zludo_dev
-      POSTGRES_USER: zludo_dev
+      POSTGRES_DB: zludo
+      POSTGRES_USER: zludo
       POSTGRES_PASSWORD: local_dev_only_change_me
     volumes:
-      - zludo_postgres:/var/lib/postgresql/data
+      - postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U zludo_dev -d zludo_dev"]
+      test: ["CMD-SHELL", "pg_isready -U zludo -d zludo"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -65,13 +66,13 @@ services:
       mongo-init:
         condition: service_completed_successfully
     volumes:
-      - zludo_media:/data/media
+      - media:/data/media
     environment:
-      MONGODB_URI: mongodb://zludo_app:${MONGO_APP_PASSWORD}@mongo:27017/zludo_dev?replicaSet=rs0&authSource=admin
-      MONGODB_DB: zludo_dev
+      MONGODB_URI: mongodb://zludo_app:${MONGO_APP_PASSWORD}@mongo:27017/zludo?replicaSet=rs0&authSource=admin
+      MONGODB_DB: zludo
       MEDIA_DIR: /data/media
       # Only used by the one-off migration script (npm run migrate:pg-to-mongo).
-      LEGACY_DATABASE_URL: postgres://zludo_dev:local_dev_only_change_me@postgres:5432/zludo_dev
+      LEGACY_DATABASE_URL: postgres://zludo:local_dev_only_change_me@postgres:5432/zludo
       ADMIN_ORIGIN: http://127.0.0.1:8081,http://localhost:8081
       ADMIN_ENCRYPTION_KEY: ${ADMIN_ENCRYPTION_KEY:?Set ADMIN_ENCRYPTION_KEY in .env (openssl rand -hex 32)}
       HOST: 0.0.0.0
@@ -97,7 +98,7 @@ services:
       - "127.0.0.1:8081:80"
 
 volumes:
-  zludo_postgres:
-  zludo_mongo:
-  zludo_mongo_config:
-  zludo_media:
+  postgres:
+  mongo:
+  mongo_config:
+  media:

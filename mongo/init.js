@@ -6,7 +6,7 @@
 // collection, but cannot update or delete audit events (they are append-only).
 const appUser = process.env.MONGO_APP_USER;
 const appPassword = process.env.MONGO_APP_PASSWORD;
-const databases = (process.env.MONGO_DATABASES || "zludo_dev").split(",");
+const databases = (process.env.MONGO_DATABASES || "zludo").split(",");
 if (!appUser || !appPassword) throw new Error("MONGO_APP_USER and MONGO_APP_PASSWORD are required");
 
 try {

@@ -6,7 +6,7 @@ This report states how the demo package was produced, what was verified, and wha
 
 | Item | Value |
 |---|---|
-| Mobile app | Flutter debug build, package `com.tkm.ownapp.my_app` |
+| Mobile app | Flutter debug build, package `com.zludo.app` |
 | Device | Android emulator, 1080x1920, Android 16 |
 | Emulator clock | 25 Dec 2026 (so the subscription reads "Valid until 24 Jan 2027") |
 | API | Node 22 service in an isolated container on 127.0.0.1:8082 |

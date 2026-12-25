@@ -8,7 +8,7 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
-PKG = "com.tkm.ownapp.my_app"
+PKG = "com.zludo.app"
 
 
 def adb(*args, check=True, binary=False):

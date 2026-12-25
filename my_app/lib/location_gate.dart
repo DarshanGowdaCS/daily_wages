@@ -22,7 +22,7 @@ enum EnableResult {
 
 /// Thin wrapper over the platform location APIs so tests can replace it.
 class LocationAccess {
-  static const _settings = MethodChannel('com.tkm.ownapp/location_settings');
+  static const _settings = MethodChannel('com.zludo.app/location_settings');
 
   Future<bool> isServiceOn() => Geolocator.isLocationServiceEnabled();
 
