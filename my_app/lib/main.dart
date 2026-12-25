@@ -92,8 +92,9 @@ class _KaamNowAppState extends State<KaamNowApp> {
   // A saved login skips the role and OTP screens.
   // Signed in: home (or the unfinished registration step). Signed out: the
   // language picker on every launch, with the saved language preselected.
-  late final Widget _home =
-      _state.isSignedIn ? screenAfterLogin(_state) : const LanguagePage();
+  late final Widget _home = _state.isSignedIn
+      ? screenAfterLogin(_state)
+      : const LanguagePage();
 
   @override
   void dispose() {
