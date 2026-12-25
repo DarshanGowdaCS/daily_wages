@@ -1,27 +1,67 @@
-'use strict';
-// Dependency-free reference backend for the KaamNow app contracts, used for
-// local development and end-to-end tests. State is in memory; auth is a dev
-// token (`business:<id>[:subscribed]` or `worker:<id>`) standing in for real login.
-// Subscriptions become active only through a signed payment webhook.
-const http = require('node:http');
-const crypto = require('node:crypto');
-
-const DAY_MS = 24 * 60 * 60 * 1000;
+"use strict";
+// KaamNow backend. Without DATABASE_URL it runs entirely in memory, with a dev
+// token (`business:<id>[:subscribed]` or `worker:<id>`) standing in for login, for
+// local development and end-to-end tests. With DATABASE_URL, workers, plans,
+// subscriptions and contact usage live in PostgreSQL and users sign in with a
+// phone one-time code. Subscriptions become active only through a verified payment.
+const http = require("node:http");
+const crypto = require("node:crypto");
+const { createAdminApi } = require("./admin/api");
+const { createAdminPool } = require("./admin/database");
+const { migrate } = require("./admin/migrate");
+const { createMemoryStore } = require("./mobile/store-memory");
+const { createPostgresStore } = require("./mobile/store-pg");
+const { createMobileAuth } = require("./mobile/auth");
+const { createMobileAccount } = require("./mobile/account");
+const { createOtpProvider } = require("./mobile/otp-provider");
+const { createDisabledStoreBilling, PLATFORMS } = require("./mobile/store-billing");
 
 // Sample catalogue; a real deployment loads plans from its own store.
 const DEFAULT_PLANS = [
-  { id: 'monthly', name: 'Monthly', priceInr: 199, durationDays: 30, contactLimit: null,
-    benefits: ['Call any available worker'], recommended: false },
-  { id: 'quarterly', name: 'Quarterly', priceInr: 499, durationDays: 90, contactLimit: null,
-    benefits: ['Call any available worker', 'Save 16%'], recommended: true },
-  { id: 'yearly', name: 'Yearly', priceInr: 1499, durationDays: 365, contactLimit: null,
-    benefits: ['Call any available worker', 'Best value'], recommended: false },
+  {
+    id: "monthly",
+    name: "Monthly",
+    priceInr: 199,
+    durationDays: 30,
+    contactLimit: null,
+    benefits: ["Call any available worker"],
+    recommended: false,
+  },
+  {
+    id: "quarterly",
+    name: "Quarterly",
+    priceInr: 499,
+    durationDays: 90,
+    contactLimit: null,
+    benefits: ["Call any available worker", "Save 16%"],
+    recommended: true,
+  },
+  {
+    id: "yearly",
+    name: "Yearly",
+    priceInr: 1499,
+    durationDays: 365,
+    contactLimit: null,
+    benefits: ["Call any available worker", "Best value"],
+    recommended: false,
+  },
 ];
 
 const SKILLS = [
-  'electrician', 'plumber', 'painter', 'carpenter', 'mason',
-  'constructionWorker', 'welder', 'driver', 'cleaning', 'gardener',
-  'helper', 'loading', 'mechanic', 'farm',
+  "electrician",
+  "plumber",
+  "painter",
+  "carpenter",
+  "mason",
+  "constructionWorker",
+  "welder",
+  "driver",
+  "cleaning",
+  "gardener",
+  "helper",
+  "loading",
+  "mechanic",
+  "farm",
 ];
 
 function createServer(options = {}) {
@@ -34,42 +74,58 @@ function createServer(options = {}) {
   const contactRateLimit = options.contactRateLimit ?? 30;
   const pendingPaymentMs = (options.pendingPaymentSeconds ?? 1800) * 1000;
   const webhookSecret = options.paymentWebhookSecret ?? null;
+  const adminApi = options.adminApi ?? null;
+  const allowDevTokens = options.allowDevTokens ?? true;
+  const mobileAuth = options.mobileAuth ?? null;
+  const mobileAccount = options.mobileAccount ?? null;
+  const storeBilling = options.storeBilling ?? createDisabledStoreBilling();
   const checkoutUrl =
-    options.checkoutUrl ?? ((purchase) => `https://pay.example.invalid/checkout/${purchase.id}`);
+    options.checkoutUrl ??
+    ((purchase) => `https://pay.example.invalid/checkout/${purchase.id}`);
 
-  const workers = new Map(
-    (options.workers ?? []).map((w) => [w.id, { available: true, allowContact: true, listed: true, ...w }]),
-  );
+  const store =
+    options.store ??
+    createMemoryStore({
+      workers: options.workers ?? [],
+      plans,
+      skillIds: SKILLS,
+      now,
+    });
   const requests = new Map();
   const byKey = new Map();
   const createdAt = new Map();
   const watchers = new Map();
-  const subscriptions = new Map();
-  const purchases = new Map();
-  const purchaseKeys = new Map();
   const purchaseTimes = new Map();
   const contactTimes = new Map();
   const incomingWatchers = new Map();
 
   function audit(event, request) {
-    log(JSON.stringify({ event, request: request.id, status: request.status, at: new Date().toISOString() }));
+    log(
+      JSON.stringify({
+        event,
+        request: request.id,
+        status: request.status,
+        at: new Date().toISOString(),
+      }),
+    );
   }
 
-  function auth(req) {
-    const header = req.headers.authorization ?? '';
-    if (!header.startsWith('Bearer ')) return null;
-    const [role, id, flag] = header.slice(7).split(':');
-    if (role === 'business' && id) {
+  async function auth(req) {
+    const header = req.headers.authorization ?? "";
+    if (!header.startsWith("Bearer ")) return null;
+    const token = header.slice(7);
+    if (mobileAuth) {
+      const session = await mobileAuth.authenticate(token);
+      if (session) return session;
+    }
+    if (!allowDevTokens) return null;
+    const [role, id, flag] = token.split(":");
+    if (role === "business" && id) {
       // Dev shortcut: this token starts the business with an active plan.
-      if (flag === 'subscribed' && !subscriptions.has(id)) {
-        subscriptions.set(id, {
-          planId: 'dev', planName: 'Dev plan', expiresAt: now() + 30 * DAY_MS,
-          limit: null, contacted: new Set(), cancelled: false,
-        });
-      }
+      if (flag === "subscribed") await store.devSubscribe?.(id);
       return { role, id };
     }
-    if (role === 'worker' && /^\d+$/.test(id ?? '') && workers.has(Number(id))) {
+    if (role === "worker" && /^\d{1,15}$/.test(id ?? "") && (await store.getWorker(Number(id)))) {
       return { role, id: Number(id) };
     }
     return null;
@@ -78,53 +134,34 @@ function createServer(options = {}) {
   function sweep() {
     const t = Date.now();
     for (const r of requests.values()) {
-      if (r.status === 'pending' && t >= r.expiresAt) settle(r, 'expired');
-    }
-    for (const p of purchases.values()) {
-      if (p.status === 'pending' && now() - p.createdAt >= pendingPaymentMs) p.status = 'cancelled';
+      if (r.status === "pending" && t >= r.expiresAt) settle(r, "expired");
     }
   }
+
+  const expirePurchases = () => store.expirePending(now() - pendingPaymentMs);
 
   function isActive(sub) {
     return Boolean(sub) && !sub.cancelled && sub.expiresAt > now();
   }
 
-  function subscriptionView(businessId) {
-    const sub = subscriptions.get(businessId);
-    const waiting = [...purchases.values()].some(
-      (p) => p.businessId === businessId && p.status === 'pending',
-    );
-    let state = 'notSubscribed';
-    if (isActive(sub)) state = 'active';
-    else if (waiting) state = 'paymentPending';
-    else if (sub?.cancelled) state = 'cancelled';
-    else if (sub) state = 'expired';
+  async function subscriptionView(businessId) {
+    await expirePurchases();
+    const sub = await store.currentSubscription(businessId);
+    const waiting = await store.hasPendingPurchase(businessId);
+    let state = "notSubscribed";
+    if (isActive(sub)) state = "active";
+    else if (waiting) state = "paymentPending";
+    else if (sub?.cancelled) state = "cancelled";
+    else if (sub) state = "expired";
     const out = { state };
     if (sub) {
       out.planName = sub.planName;
       out.expiresAt = new Date(sub.expiresAt).toISOString();
-      if (state === 'active' && sub.limit != null) {
-        out.contactsRemaining = Math.max(0, sub.limit - sub.contacted.size);
+      if (state === "active" && sub.limit != null) {
+        out.contactsRemaining = Math.max(0, sub.limit - sub.contacted);
       }
     }
     return out;
-  }
-
-  // Only a verified payment event may call this; extends from the current end.
-  function activate(purchase) {
-    const plan = plans.find((p) => p.id === purchase.planId);
-    const sub = subscriptions.get(purchase.businessId);
-    const from = isActive(sub) ? sub.expiresAt : now();
-    subscriptions.set(purchase.businessId, {
-      planId: plan.id,
-      planName: plan.name,
-      expiresAt: from + plan.durationDays * DAY_MS,
-      limit: plan.contactLimit ?? null,
-      contacted: new Set(),
-      cancelled: false,
-    });
-    purchase.status = 'paid';
-    log(JSON.stringify({ event: 'subscription', business: purchase.businessId, plan: plan.id }));
   }
 
   function withinRate(map, key, limit) {
@@ -147,16 +184,20 @@ function createServer(options = {}) {
       areaName: r.areaName,
     };
     if (forWorker) out.businessName = r.businessName;
-    if (r.status === 'pending') {
-      out.expiresInSeconds = Math.max(0, Math.ceil((r.expiresAt - Date.now()) / 1000));
+    if (r.status === "pending") {
+      out.expiresInSeconds = Math.max(
+        0,
+        Math.ceil((r.expiresAt - Date.now()) / 1000),
+      );
     }
     return out;
   }
 
   function push(r) {
     for (const res of watchers.get(r.id) ?? []) send(res, view(r, false));
-    for (const res of incomingWatchers.get(r.workerId) ?? []) send(res, view(r, true));
-    if (r.status !== 'pending') {
+    for (const res of incomingWatchers.get(r.workerId) ?? [])
+      send(res, view(r, true));
+    if (r.status !== "pending") {
       for (const res of watchers.get(r.id) ?? []) res.end();
       watchers.delete(r.id);
     }
@@ -167,47 +208,76 @@ function createServer(options = {}) {
   }
 
   function settle(r, status) {
-    if (r.status !== 'pending') return false;
+    if (r.status !== "pending") return false;
     r.status = status;
     audit(status, r);
     push(r);
     return true;
   }
 
-  function distanceKm(a, b) {
-    const rad = (d) => (d * Math.PI) / 180;
-    const h =
-      Math.sin(rad(b.lat - a.lat) / 2) ** 2 +
-      Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
-    return 6371 * 2 * Math.asin(Math.sqrt(h));
-  }
-
   const cell = (n) => Math.round(n * 100) / 100;
+
+  const isCoordinate = (lat, lng) =>
+    typeof lat === "number" &&
+    typeof lng === "number" &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180;
+
+  const workerSelf = (w) => ({
+    id: w.id,
+    name: w.name,
+    phone: w.phone,
+    skillIds: w.skills,
+    available: w.available,
+    allowContact: w.allowContact,
+    latitude: w.lat,
+    longitude: w.lng,
+    photoUrl: w.photoUrl ?? null,
+  });
 
   function readRaw(req) {
     return new Promise((resolve, reject) => {
       let size = 0;
       const chunks = [];
-      req.on('data', (c) => {
+      req.on("data", (c) => {
         size += c.length;
         if (size > 16 * 1024) {
-          reject(new Error('too large'));
+          reject(new Error("too large"));
           req.destroy();
         } else {
           chunks.push(c);
         }
       });
-      req.on('end', () => resolve(Buffer.concat(chunks)));
-      req.on('error', reject);
+      req.on("end", () => resolve(Buffer.concat(chunks)));
+      req.on("error", reject);
+    });
+  }
+
+  function readBinary(req, max) {
+    return new Promise((resolve, reject) => {
+      let size = 0;
+      const chunks = [];
+      req.on("data", (c) => {
+        size += c.length;
+        if (size > max) {
+          reject(new Error("too large"));
+        } else if (size <= max) {
+          chunks.push(c);
+        }
+      });
+      req.on("end", () => resolve(Buffer.concat(chunks)));
+      req.on("error", reject);
     });
   }
 
   function parseJson(raw) {
     if (raw.length === 0) return {};
     try {
-      return JSON.parse(raw.toString('utf8'));
+      return JSON.parse(raw.toString("utf8"));
     } catch {
-      throw new Error('bad json');
+      throw new Error("bad json");
     }
   }
 
@@ -216,199 +286,450 @@ function createServer(options = {}) {
   }
 
   function validSignature(raw, header) {
-    if (!webhookSecret || typeof header !== 'string') return false;
-    const expected = crypto.createHmac('sha256', webhookSecret).update(raw).digest();
-    const given = Buffer.from(header, 'hex');
-    return given.length === expected.length && crypto.timingSafeEqual(given, expected);
+    if (!webhookSecret || typeof header !== "string") return false;
+    const expected = crypto
+      .createHmac("sha256", webhookSecret)
+      .update(raw)
+      .digest();
+    const given = Buffer.from(header, "hex");
+    return (
+      given.length === expected.length &&
+      crypto.timingSafeEqual(given, expected)
+    );
   }
 
   function reply(res, status, body) {
-    const text = body === undefined ? '' : JSON.stringify(body);
-    res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    const text = body === undefined ? "" : JSON.stringify(body);
+    res.writeHead(status, {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+    });
     res.end(text);
   }
 
   function stream(res) {
     res.writeHead(200, {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-store',
-      Connection: 'keep-alive',
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-store",
+      Connection: "keep-alive",
     });
-    res.write(': open\n\n');
-    const beat = setInterval(() => res.write(': hb\n\n'), 20000);
-    res.on('close', () => clearInterval(beat));
+    res.write(": open\n\n");
+    const beat = setInterval(() => res.write(": hb\n\n"), 20000);
+    res.on("close", () => clearInterval(beat));
   }
 
   function remember(map, key, res) {
     if (!map.has(key)) map.set(key, new Set());
     map.get(key).add(res);
-    res.on('close', () => map.get(key)?.delete(res));
+    res.on("close", () => map.get(key)?.delete(res));
   }
 
   async function handle(req, res) {
-    const url = new URL(req.url, 'http://localhost');
+    const url = new URL(req.url, "http://localhost");
     const path = url.pathname;
     sweep();
 
+    if (req.method === "GET" && path === "/health/live") {
+      return reply(res, 200, { status: "ok" });
+    }
+    if (req.method === "GET" && path === "/health/ready") {
+      try {
+        await store.ping?.();
+        return reply(res, 200, { status: "ready" });
+      } catch {
+        return reply(res, 503, { status: "unavailable" });
+      }
+    }
+
+    if (path.startsWith("/api/admin/v1/")) {
+      if (!adminApi) {
+        return reply(res, 503, {
+          error: {
+            code: "admin_unavailable",
+            message: "Administrator services are not configured.",
+          },
+        });
+      }
+      if (await adminApi.handle(req, res, url)) return;
+    }
+
     // The payment provider calls this; it carries no user token, only a signature.
-    if (req.method === 'POST' && path === '/webhooks/payment') {
+    if (req.method === "POST" && path === "/webhooks/payment") {
       const raw = await readRaw(req);
-      if (!validSignature(raw, req.headers['x-signature'])) {
-        return reply(res, 401, { error: 'bad signature' });
+      if (!validSignature(raw, req.headers["x-signature"])) {
+        return reply(res, 401, { error: "bad signature" });
       }
       const event = parseJson(raw);
-      const purchase = purchases.get(event.orderId);
-      if (!purchase) return reply(res, 404, { error: 'not found' });
-      if (purchase.status !== 'pending') return reply(res, 200, { ok: true });
-      if (event.status === 'paid') {
-        if (event.amountInr !== purchase.amountInr) return reply(res, 400, { error: 'amount' });
-        activate(purchase);
-      } else if (event.status === 'failed' || event.status === 'cancelled') {
-        purchase.status = event.status;
+      await expirePurchases();
+      const purchase =
+        typeof event.orderId === "string"
+          ? await store.getPurchase(event.orderId)
+          : null;
+      if (!purchase) return reply(res, 404, { error: "not found" });
+      if (purchase.status !== "pending") return reply(res, 200, { ok: true });
+      if (event.status === "paid") {
+        if (event.amountInr !== purchase.amountInr)
+          return reply(res, 400, { error: "amount" });
+        // Only a verified payment event reaches this point.
+        const sub = await store.activatePurchase(purchase.id);
+        if (sub) {
+          log(
+            JSON.stringify({
+              event: "subscription",
+              business: purchase.businessId,
+              plan: purchase.planId,
+            }),
+          );
+        }
+      } else if (event.status === "failed" || event.status === "cancelled") {
+        await store.setPurchaseStatus(purchase.id, event.status);
       } else {
-        return reply(res, 400, { error: 'status' });
+        return reply(res, 400, { error: "status" });
       }
       return reply(res, 200, { ok: true });
     }
 
-    const user = auth(req);
-    if (!user) return reply(res, 401, { error: 'unauthorized' });
-
-    if (req.method === 'GET' && path === '/skills') {
-      return reply(res, 200, { skillIds: SKILLS });
+    if (mobileAuth && path.startsWith("/auth/")) {
+      const routes = {
+        "/auth/otp/request": (b) => mobileAuth.requestCode(b),
+        "/auth/otp/verify": (b) => mobileAuth.verifyCode(b),
+        "/auth/refresh": (b) => mobileAuth.refresh(b),
+      };
+      if (req.method === "POST" && routes[path]) {
+        const out = await routes[path](await readJson(req));
+        return reply(res, out.status, out.body);
+      }
+      if (req.method === "POST" && path === "/auth/logout") {
+        const session = await auth(req);
+        if (session?.sessionId) await mobileAuth.logout(session);
+        return reply(res, 204);
+      }
     }
 
-    if (req.method === 'POST' && path === '/workers/search') {
-      if (user.role !== 'business') return reply(res, 403, { error: 'forbidden' });
+    // Profile pictures are public by an unguessable link so the app can show them
+    // like any image; the link changes on every upload.
+    if (mobileAccount && req.method === "GET" && path.startsWith("/photos/")) {
+      const photo = await mobileAccount.readPhoto(path.slice("/photos/".length));
+      if (!photo) return reply(res, 404, { error: "not found" });
+      res.writeHead(200, {
+        "Content-Type": photo.mime,
+        "Content-Length": photo.bytes.length,
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'",
+      });
+      return res.end(photo.bytes);
+    }
+
+    const user = await auth(req);
+    if (!user) return reply(res, 401, { error: "unauthorized" });
+
+    if (mobileAccount && path === "/me/photo" && user.userId) {
+      if (req.method === "PUT") {
+        let bytes;
+        try {
+          bytes = await readBinary(req, 2 * 1024 * 1024);
+        } catch {
+          // Answer first, then drop the rest of the upload.
+          res.setHeader("Connection", "close");
+          res.on("finish", () => req.destroy());
+          return reply(res, 413, { error: "invalid_photo" });
+        }
+        const out = await mobileAccount.putPhoto(user, bytes);
+        return reply(res, out.status, out.body);
+      }
+      if (req.method === "DELETE") {
+        const out = await mobileAccount.removePhoto(user);
+        return reply(res, out.status, out.body);
+      }
+    }
+
+    if (mobileAccount && (path === "/me" || path.startsWith("/account/"))) {
+      if (!user.userId) return reply(res, 403, { error: "forbidden" });
+      let out = null;
+      const object = async () => {
+        const b = await readJson(req);
+        return b && typeof b === "object" && !Array.isArray(b) ? b : {};
+      };
+      if (req.method === "GET" && path === "/me") out = await mobileAccount.me(user);
+      else if (req.method === "PATCH" && path === "/me")
+        out = await mobileAccount.updateMe(user, await object());
+      else if (req.method === "POST") {
+        const routes = {
+          "/account/phone-change": mobileAccount.beginPhoneChange,
+          "/account/phone-change/verify": mobileAccount.verifyPhoneChange,
+          "/account/otp/resend": mobileAccount.resend,
+          "/account/deletion/otp": mobileAccount.startDeletion,
+          "/account/deletion/verify": mobileAccount.verifyDeletion,
+          "/account/deletion": mobileAccount.deleteAccount,
+        };
+        if (routes[path]) out = await routes[path](user, await object());
+      }
+      if (out) return reply(res, out.status, out.body);
+    }
+
+    if (req.method === "GET" && path === "/skills") {
+      const catalog = adminApi
+        ? await adminApi.publicSkills()
+        : { skillIds: await store.activeSkillIds() };
+      return reply(res, 200, catalog);
+    }
+
+    if (req.method === "POST" && path === "/workers/search") {
+      if (user.role !== "business")
+        return reply(res, 403, { error: "forbidden" });
       const b = await readJson(req);
-      const wanted = Array.isArray(b.skillIds) ? b.skillIds.filter((s) => SKILLS.includes(s)) : [];
+      const known = await store.activeSkillIds();
+      const wanted = Array.isArray(b.skillIds)
+        ? b.skillIds.filter((s) => known.includes(s))
+        : [];
       const radius = [5, 10, 20].includes(b.radiusKm) ? b.radiusKm : 5;
-      if (wanted.length === 0) return reply(res, 400, { error: 'skills' });
+      if (wanted.length === 0) return reply(res, 400, { error: "skills" });
       const origin =
-        typeof b.latitude === 'number' && typeof b.longitude === 'number'
+        isCoordinate(b.latitude, b.longitude)
           ? { lat: b.latitude, lng: b.longitude }
-          : options.defaultCentre ?? { lat: 12.97, lng: 77.59 };
+          : (options.defaultCentre ?? { lat: 12.97, lng: 77.59 });
       const size = Math.min(Math.max(Number(b.pageSize) || 10, 1), 50);
-      const offset = /^\d+$/.test(b.cursor ?? '') ? Number(b.cursor) : 0;
-      const hits = [...workers.values()]
-        .filter((w) => w.listed && w.available && w.skills.some((s) => wanted.includes(s)))
-        .map((w) => ({ w, d: distanceKm(origin, w) }))
-        .filter(({ d }) => d <= radius)
-        .sort((a, c) => a.d - c.d || a.w.id - c.w.id);
-      const page = hits.slice(offset, offset + size);
+      const offset = /^\d{1,6}$/.test(b.cursor ?? "") ? Number(b.cursor) : 0;
+      const { workers: page, total } = await store.searchWorkers({
+        skillIds: wanted,
+        origin,
+        radiusKm: radius,
+        offset,
+        limit: size,
+      });
       return reply(res, 200, {
-        workers: page.map(({ w, d }) => ({
+        workers: page.map((w) => ({
           id: w.id,
           name: w.name,
+          photoUrl: w.photoUrl ?? null,
           skillIds: w.skills,
-          distanceKm: Math.round(d * 10) / 10,
+          distanceKm: Math.round(w.distance * 10) / 10,
           availableToday: true,
           allowContact: w.allowContact,
-          approximatePosition: { latitude: cell(w.lat), longitude: cell(w.lng) },
+          approximatePosition: {
+            latitude: cell(w.lat),
+            longitude: cell(w.lng),
+          },
         })),
-        nextCursor: offset + size < hits.length ? String(offset + size) : null,
+        nextCursor: offset + size < total ? String(offset + size) : null,
       });
     }
 
-    if (req.method === 'GET' && path === '/subscription') {
-      if (user.role !== 'business') return reply(res, 403, { error: 'forbidden' });
-      return reply(res, 200, subscriptionView(user.id));
+    if (req.method === "GET" && path === "/subscription") {
+      if (user.role !== "business")
+        return reply(res, 403, { error: "forbidden" });
+      return reply(res, 200, await subscriptionView(user.id));
     }
 
-    if (req.method === 'GET' && path === '/subscription/plans') {
-      if (user.role !== 'business') return reply(res, 403, { error: 'forbidden' });
-      return reply(res, 200, { plans });
+    if (req.method === "GET" && path === "/subscription/plans") {
+      if (user.role !== "business")
+        return reply(res, 403, { error: "forbidden" });
+      return reply(res, 200, { plans: await store.listPlans() });
     }
 
-    if (req.method === 'POST' && path === '/subscription/purchases') {
-      if (user.role !== 'business') return reply(res, 403, { error: 'forbidden' });
-      const key = req.headers['idempotency-key'];
-      if (typeof key !== 'string' || key.length < 8 || key.length > 100) {
-        return reply(res, 400, { error: 'idempotency key' });
+    if (req.method === "POST" && path === "/subscription/purchases") {
+      if (user.role !== "business")
+        return reply(res, 403, { error: "forbidden" });
+      const key = req.headers["idempotency-key"];
+      if (typeof key !== "string" || key.length < 8 || key.length > 100) {
+        return reply(res, 400, { error: "idempotency key" });
       }
-      const scoped = `${user.id}:${key}`;
-      const earlier = purchaseKeys.get(scoped);
+      const earlier = await store.findPurchaseByKey(user.id, key);
       if (earlier) {
-        return reply(res, 200, { orderId: earlier.id, checkoutUrl: checkoutUrl(earlier) });
+        return reply(res, 200, {
+          orderId: earlier.id,
+          checkoutUrl: checkoutUrl(earlier),
+        });
       }
       const b = await readJson(req);
-      const plan = plans.find((p) => p.id === b.planId);
-      if (!plan) return reply(res, 400, { error: 'unknown plan' });
+      const plan =
+        typeof b.planId === "string" ? await store.getPlan(b.planId) : null;
+      if (!plan) return reply(res, 400, { error: "unknown plan" });
       if (!withinRate(purchaseTimes, user.id, purchaseLimit)) {
-        return reply(res, 429, { error: 'rate limited' });
+        return reply(res, 429, { error: "rate limited" });
       }
-      const purchase = {
-        id: crypto.randomUUID(),
+      const { purchase, created } = await store.createPurchase({
         businessId: user.id,
-        planId: plan.id,
-        amountInr: plan.priceInr,
-        status: 'pending',
-        createdAt: now(),
-      };
-      purchases.set(purchase.id, purchase);
-      purchaseKeys.set(scoped, purchase);
-      return reply(res, 201, { orderId: purchase.id, checkoutUrl: checkoutUrl(purchase) });
+        plan,
+        key,
+      });
+      return reply(res, created ? 201 : 200, {
+        orderId: purchase.id,
+        checkoutUrl: checkoutUrl(purchase),
+      });
     }
 
     let m = path.match(/^\/subscription\/purchases\/([\w-]+)$/);
-    if (req.method === 'GET' && m) {
-      const purchase = purchases.get(m[1]);
-      if (user.role !== 'business' || !purchase || purchase.businessId !== user.id) {
-        return reply(res, 404, { error: 'not found' });
+    if (req.method === "GET" && m) {
+      await expirePurchases();
+      const purchase =
+        user.role === "business" ? await store.getPurchase(m[1]) : null;
+      if (!purchase || purchase.businessId !== user.id) {
+        return reply(res, 404, { error: "not found" });
       }
       return reply(res, 200, { status: purchase.status });
     }
 
-    m = path.match(/^\/workers\/(\d+)\/contact$/);
-    if (req.method === 'POST' && m) {
-      if (user.role !== 'business') return reply(res, 403, { error: 'forbidden' });
+    // Settles a pending purchase from a store receipt, only if the store itself
+    // confirms it. The default provider is disabled and confirms nothing.
+    m = path.match(/^\/subscription\/purchases\/([\w-]+)\/store-receipt$/);
+    if (req.method === "POST" && m) {
+      if (user.role !== "business")
+        return reply(res, 403, { error: "forbidden" });
+      if (!storeBilling.enabled)
+        return reply(res, 501, { error: "store_billing_unavailable" });
+      await expirePurchases();
+      const purchase = await store.getPurchase(m[1]);
+      if (!purchase || purchase.businessId !== user.id) {
+        return reply(res, 404, { error: "not found" });
+      }
+      if (purchase.status !== "pending")
+        return reply(res, 409, { error: "not_pending" });
+      const b = await readJson(req);
+      const text = (v) => typeof v === "string" && v.length > 0 && v.length <= 8192;
+      if (!PLATFORMS.includes(b.platform) || !text(b.productId) || !text(b.token)) {
+        return reply(res, 400, { error: "receipt" });
+      }
+      let verdict;
+      try {
+        verdict = await storeBilling.verify({
+          platform: b.platform,
+          productId: b.productId,
+          token: b.token,
+          planId: purchase.planId,
+        });
+      } catch {
+        return reply(res, 502, { error: "store_unavailable" });
+      }
+      if (
+        verdict?.ok !== true ||
+        typeof verdict.transactionId !== "string" ||
+        verdict.transactionId.length === 0
+      ) {
+        return reply(res, 402, { error: "receipt_invalid" });
+      }
+      const sub = await store.activatePurchase(purchase.id, {
+        storeTransactionId: verdict.transactionId,
+      });
+      if (!sub) return reply(res, 409, { error: "already_used" });
+      log(
+        JSON.stringify({
+          event: "subscription",
+          business: purchase.businessId,
+          plan: purchase.planId,
+          via: b.platform,
+        }),
+      );
+      return reply(res, 200, { status: "paid" });
+    }
+
+    m = path.match(/^\/workers\/(\d{1,15})\/contact$/);
+    if (req.method === "POST" && m) {
+      if (user.role !== "business")
+        return reply(res, 403, { error: "forbidden" });
       // Entitlement first, so a business without a plan learns nothing about worker ids.
-      const sub = subscriptions.get(user.id);
-      if (!isActive(sub)) return reply(res, 402, { error: 'subscribe' });
-      const w = workers.get(Number(m[1]));
-      if (!w || !w.listed) return reply(res, 404, { error: 'not found' });
-      if (!w.allowContact) return reply(res, 403, { error: 'not sharing' });
-      const again = sub.contacted.has(w.id);
-      if (!again && sub.limit != null && sub.contacted.size >= sub.limit) {
-        return reply(res, 402, { error: 'limit_reached' });
-      }
+      const sub = await store.currentSubscription(user.id);
+      if (!isActive(sub)) return reply(res, 402, { error: "subscribe" });
+      const w = await store.getWorker(Number(m[1]));
+      if (!w || !w.listed) return reply(res, 404, { error: "not found" });
+      if (!w.allowContact) return reply(res, 403, { error: "not sharing" });
       if (!withinRate(contactTimes, user.id, contactRateLimit)) {
-        return reply(res, 429, { error: 'rate limited' });
+        return reply(res, 429, { error: "rate limited" });
       }
-      sub.contacted.add(w.id);
-      log(JSON.stringify({ event: 'contact', worker: w.id, business: user.id }));
+      // Repeat contacts are free; a new worker beyond the plan limit is refused.
+      if (!(await store.recordContact(sub.id, w.id))) {
+        return reply(res, 402, { error: "limit_reached" });
+      }
+      log(
+        JSON.stringify({ event: "contact", worker: w.id, business: user.id }),
+      );
       return reply(res, 200, { phoneNumber: w.phone });
     }
 
-    if (req.method === 'POST' && path === '/workers/me/availability') {
-      if (user.role !== 'worker') return reply(res, 403, { error: 'forbidden' });
-      const b = await readJson(req);
-      workers.get(user.id).available = b.available === true;
-      return reply(res, 200, { available: workers.get(user.id).available });
+    if (path === "/workers/me" || path.startsWith("/workers/me/")) {
+      if (user.role !== "worker")
+        return reply(res, 403, { error: "forbidden" });
+
+      if (req.method === "GET" && path === "/workers/me") {
+        const w = await store.getWorker(user.id);
+        return w ? reply(res, 200, workerSelf(w)) : reply(res, 404, { error: "not found" });
+      }
+
+      if (req.method === "POST" && path === "/workers/me/availability") {
+        const b = await readJson(req);
+        const available = await store.setAvailability(user.id, b.available === true);
+        return reply(res, 200, { available });
+      }
+
+      if (req.method === "PUT" && path === "/workers/me/skills") {
+        const b = await readJson(req);
+        const known = await store.activeSkillIds();
+        const ids = Array.isArray(b.skillIds) ? [...new Set(b.skillIds)] : null;
+        if (!ids || ids.length > 20 || !ids.every((s) => known.includes(s))) {
+          return reply(res, 400, { error: "skills" });
+        }
+        await store.setWorkerSkills(user.id, ids);
+        return reply(res, 200, { skillIds: ids.sort() });
+      }
+
+      if (req.method === "PUT" && path === "/workers/me/profile") {
+        const b = await readJson(req);
+        const patch = {};
+        if (b.name !== undefined) {
+          const name = typeof b.name === "string" ? b.name.trim() : "";
+          if (name.length < 1 || name.length > 120)
+            return reply(res, 400, { error: "name" });
+          patch.name = name;
+        }
+        if (b.allowContact !== undefined) {
+          if (typeof b.allowContact !== "boolean")
+            return reply(res, 400, { error: "allowContact" });
+          patch.allowContact = b.allowContact;
+        }
+        if (b.latitude !== undefined || b.longitude !== undefined) {
+          if (!isCoordinate(b.latitude, b.longitude))
+            return reply(res, 400, { error: "location" });
+          patch.lat = b.latitude;
+          patch.lng = b.longitude;
+        }
+        const w = await store.updateWorkerProfile(user.id, patch);
+        return w ? reply(res, 200, workerSelf(w)) : reply(res, 404, { error: "not found" });
+      }
     }
 
-    if (req.method === 'POST' && path === '/requests') {
-      if (user.role !== 'business') return reply(res, 403, { error: 'forbidden' });
-      const key = req.headers['idempotency-key'];
-      if (typeof key !== 'string' || key.length < 8 || key.length > 100) {
-        return reply(res, 400, { error: 'idempotency key' });
+    if (req.method === "POST" && path === "/requests") {
+      if (user.role !== "business")
+        return reply(res, 403, { error: "forbidden" });
+      const key = req.headers["idempotency-key"];
+      if (typeof key !== "string" || key.length < 8 || key.length > 100) {
+        return reply(res, 400, { error: "idempotency key" });
       }
       const scoped = `${user.id}:${key}`;
-      if (byKey.has(scoped)) return reply(res, 200, view(byKey.get(scoped), false));
+      if (byKey.has(scoped))
+        return reply(res, 200, view(byKey.get(scoped), false));
       const b = await readJson(req);
-      const w = workers.get(b.workerId);
+      const w =
+        Number.isSafeInteger(b.workerId) ? await store.getWorker(b.workerId) : null;
       if (!w || !w.listed || !w.available || !w.skills.includes(b.skillId)) {
-        return reply(res, 409, { error: 'not available' });
+        return reply(res, 409, { error: "not available" });
       }
       for (const r of requests.values()) {
-        if (r.businessId === user.id && r.workerId === w.id && r.status === 'pending') {
+        if (
+          r.businessId === user.id &&
+          r.workerId === w.id &&
+          r.status === "pending"
+        ) {
           byKey.set(scoped, r);
           return reply(res, 200, view(r, false));
         }
       }
       const minute = Date.now() - 60000;
-      const recent = [...(createdAt.get(user.id) ?? [])].filter((t) => t > minute);
-      if (recent.length >= createLimit) return reply(res, 429, { error: 'rate limited' });
+      const recent = [...(createdAt.get(user.id) ?? [])].filter(
+        (t) => t > minute,
+      );
+      if (recent.length >= createLimit)
+        return reply(res, 429, { error: "rate limited" });
       createdAt.set(user.id, [...recent, Date.now()]);
       const r = {
         id: crypto.randomUUID(),
@@ -416,87 +737,168 @@ function createServer(options = {}) {
         businessName: options.businessNames?.[user.id] ?? `Business ${user.id}`,
         workerId: w.id,
         skillId: b.skillId,
-        areaName: typeof b.areaName === 'string' ? b.areaName.slice(0, 80) : null,
-        status: 'pending',
+        areaName:
+          typeof b.areaName === "string" ? b.areaName.slice(0, 80) : null,
+        status: "pending",
         expiresAt: Date.now() + ttlSeconds * 1000,
       };
       requests.set(r.id, r);
       byKey.set(scoped, r);
-      audit('created', r);
+      audit("created", r);
       push(r);
       return reply(res, 201, view(r, false));
     }
 
-    if (req.method === 'GET' && path === '/requests/incoming') {
-      if (user.role !== 'worker') return reply(res, 403, { error: 'forbidden' });
-      const open = [...requests.values()].filter((r) => r.workerId === user.id && r.status === 'pending');
+    if (req.method === "GET" && path === "/requests/incoming") {
+      if (user.role !== "worker")
+        return reply(res, 403, { error: "forbidden" });
+      const open = [...requests.values()].filter(
+        (r) => r.workerId === user.id && r.status === "pending",
+      );
       return reply(res, 200, { requests: open.map((r) => view(r, true)) });
     }
 
-    if (req.method === 'GET' && path === '/requests/incoming/events') {
-      if (user.role !== 'worker') return reply(res, 403, { error: 'forbidden' });
+    if (req.method === "GET" && path === "/requests/incoming/events") {
+      if (user.role !== "worker")
+        return reply(res, 403, { error: "forbidden" });
       stream(res);
       // Current open requests first, so nothing sent while connecting is missed.
       for (const r of requests.values()) {
-        if (r.workerId === user.id && r.status === 'pending') send(res, view(r, true));
+        if (r.workerId === user.id && r.status === "pending")
+          send(res, view(r, true));
       }
       remember(incomingWatchers, user.id, res);
       return;
     }
 
-    m = path.match(/^\/requests\/([\w-]+)(?:\/(cancel|accept|decline|events))?$/);
+    m = path.match(
+      /^\/requests\/([\w-]+)(?:\/(cancel|accept|decline|events))?$/,
+    );
     if (m) {
       const r = requests.get(m[1]);
-      const owner = r && ((user.role === 'business' && r.businessId === user.id) ||
-        (user.role === 'worker' && r.workerId === user.id));
-      if (!owner) return reply(res, 404, { error: 'not found' });
-      const forWorker = user.role === 'worker';
+      const owner =
+        r &&
+        ((user.role === "business" && r.businessId === user.id) ||
+          (user.role === "worker" && r.workerId === user.id));
+      if (!owner) return reply(res, 404, { error: "not found" });
+      const forWorker = user.role === "worker";
       const action = m[2];
-      if (req.method === 'GET' && !action) return reply(res, 200, view(r, forWorker));
-      if (req.method === 'GET' && action === 'events') {
-        if (user.role !== 'business') return reply(res, 403, { error: 'forbidden' });
+      if (req.method === "GET" && !action)
+        return reply(res, 200, view(r, forWorker));
+      if (req.method === "GET" && action === "events") {
+        if (user.role !== "business")
+          return reply(res, 403, { error: "forbidden" });
         stream(res);
         send(res, view(r, false));
-        if (r.status === 'pending') remember(watchers, r.id, res);
+        if (r.status === "pending") remember(watchers, r.id, res);
         else res.end();
         return;
       }
-      if (req.method === 'POST' && action) {
-        const allowed = action === 'cancel' ? !forWorker : forWorker && action !== 'events';
-        if (!allowed) return reply(res, 403, { error: 'forbidden' });
-        const next = { cancel: 'cancelled', accept: 'accepted', decline: 'declined' }[action];
-        if (!settle(r, next)) return reply(res, 410, { error: 'gone' });
+      if (req.method === "POST" && action) {
+        const allowed =
+          action === "cancel" ? !forWorker : forWorker && action !== "events";
+        if (!allowed) return reply(res, 403, { error: "forbidden" });
+        const next = {
+          cancel: "cancelled",
+          accept: "accepted",
+          decline: "declined",
+        }[action];
+        if (!settle(r, next)) return reply(res, 410, { error: "gone" });
         return reply(res, 200, view(r, forWorker));
       }
     }
 
-    reply(res, 404, { error: 'not found' });
+    reply(res, 404, { error: "not found" });
   }
 
   const server = http.createServer((req, res) => {
     handle(req, res).catch((e) => {
+      const bad = e.message === "bad json" || e.message === "too large";
+      if (!bad) log(JSON.stringify({ event: "error", message: e.message }));
       if (res.headersSent) return res.end();
-      reply(res, e.message === 'bad json' || e.message === 'too large' ? 400 : 500, { error: 'failed' });
+      reply(res, bad ? 400 : 500, { error: "failed" });
     });
   });
 
   const timer = setInterval(sweep, 500);
   timer.unref();
-  server.on('close', () => clearInterval(timer));
-  return { server, workers, requests, subscriptions, purchases };
+  server.on("close", () => clearInterval(timer));
+  return {
+    server,
+    store,
+    workers: store.workers,
+    requests,
+    subscriptions: store.subscriptions,
+    purchases: store.purchases,
+  };
 }
 
 module.exports = { createServer, SKILLS, DEFAULT_PLANS };
 
 if (require.main === module) {
-  const fixtures = require('./dev-workers.json');
-  const { server } = createServer({
-    workers: fixtures,
-    ttlSeconds: Number(process.env.REQUEST_TTL_SECONDS ?? 120),
-    paymentWebhookSecret: process.env.PAYMENT_WEBHOOK_SECRET,
-    log: (line) => console.log(line),
+  const fixtures = require("./dev-workers.json");
+  async function start() {
+    const pool = createAdminPool();
+    let adminApi = null;
+    let store;
+    let mobileAuth = null;
+    const production = process.env.NODE_ENV === "production";
+    if (pool) {
+      if (production && !process.env.ADMIN_ORIGIN) {
+        throw new Error("ADMIN_ORIGIN is required in production.");
+      }
+      await migrate(pool);
+      adminApi = createAdminApi({ pool });
+      store = createPostgresStore({ pool });
+      if (process.env.SEED_DEV_WORKERS === "true") {
+        if (production) throw new Error("SEED_DEV_WORKERS is not allowed in production.");
+        await store.seedDevWorkers(fixtures);
+      }
+      const secretSource =
+        process.env.MOBILE_AUTH_SECRET ?? process.env.ADMIN_ENCRYPTION_KEY;
+      const otpProvider = createOtpProvider();
+      if (secretSource && otpProvider) {
+        const secret = crypto
+          .createHmac("sha256", secretSource)
+          .update("kaamnow-mobile-auth-v1")
+          .digest();
+        mobileAuth = createMobileAuth({
+          pool,
+          otpProvider,
+          secret,
+          log: (line) => console.log(line),
+        });
+      } else {
+        console.warn(
+          "Mobile sign-in is disabled: set OTP_PROVIDER and MOBILE_AUTH_SECRET (or ADMIN_ENCRYPTION_KEY).",
+        );
+      }
+    }
+    const { server } = createServer({
+      workers: fixtures,
+      store,
+      mobileAuth,
+      mobileAccount: mobileAuth
+        ? createMobileAccount({ pool, auth: mobileAuth, log: (line) => console.log(line) })
+        : null,
+      ttlSeconds: Number(process.env.REQUEST_TTL_SECONDS ?? 120),
+      paymentWebhookSecret: process.env.PAYMENT_WEBHOOK_SECRET,
+      adminApi,
+      // With a database, only real sessions are accepted; dev tokens are for the in-memory mode.
+      allowDevTokens: !production && !pool,
+      log: (line) => console.log(line),
+    });
+    const port = Number(process.env.PORT ?? 8080);
+    const host = process.env.HOST ?? "127.0.0.1";
+    server.on("close", () => pool?.end());
+    server.listen(port, host, () =>
+      console.log(
+        `KaamNow backend listening at http://${host}:${server.address().port}`,
+      ),
+    );
+  }
+  start().catch((error) => {
+    console.error("KaamNow backend startup failed:", error.message);
+    process.exitCode = 1;
   });
-  const port = Number(process.env.PORT ?? 8080);
-  server.listen(port, '127.0.0.1', () =>
-    console.log(`KaamNow dev backend on http://127.0.0.1:${server.address().port}`));
 }

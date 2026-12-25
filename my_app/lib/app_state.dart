@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'account_api.dart';
+import 'auth_api.dart';
 import 'contact_access.dart';
 import 'incoming_requests.dart';
 import 'job_request.dart';
@@ -12,6 +15,10 @@ import 'subscription_api.dart';
 import 'theme.dart';
 import 'worker_directory.dart';
 import 'worker_api.dart';
+
+/// What a new account must still do after its first verified code. Saved with
+/// the session so an interrupted registration resumes where it stopped.
+enum OnboardingStep { name, photo }
 
 /// Data lives in memory and is mirrored to [SessionStore] when one is given;
 /// there is no backend yet.
@@ -26,9 +33,15 @@ class AppState extends ChangeNotifier {
     WorkerDirectory? workerDirectory,
     RequestApi? requestApi,
     SubscriptionApi? subscriptionApi,
+    this.authApi,
+    this.tokens,
     this.store,
   }) : workerApi = workerApi ?? const DemoWorkerApi(),
-       accountApi = accountApi ?? const UnavailableAccountApi() {
+       accountApi =
+           accountApi ??
+           (authApi == null
+               ? const DemoProfileApi()
+               : const UnavailableAccountApi()) {
     final requestApi0 = requestApi ?? const UnavailableRequestApi();
     requests = RequestCenter(requestApi0);
     incoming = IncomingRequests(requestApi0);
@@ -46,6 +59,16 @@ class AppState extends ChangeNotifier {
 
   final SessionStore? store;
   final WorkerApi workerApi;
+
+  /// Phone-number sign-in through the server. Null keeps the offline demo
+  /// login, which accepts any code.
+  final AuthApi? authApi;
+
+  /// The session tokens that go with [authApi].
+  final SessionTokens? tokens;
+
+  /// Digits in a one-time code: the demo accepts 4, the server sends 6.
+  int get otpLength => authApi == null ? 4 : 6;
 
   /// Worker discovery for businesses. The default is demo data.
   late final WorkerDirectory workerDirectory;
@@ -78,6 +101,7 @@ class AppState extends ChangeNotifier {
     'language': language.name,
     'languageSelected': languageSelected,
     'role': role?.name,
+    'onboarding': onboarding?.name,
     'phone': phone,
     'workerName': workerName,
     'skills': [for (final s in skills) s.name],
@@ -89,7 +113,7 @@ class AppState extends ChangeNotifier {
     'workerRating': workerRating,
     'workerJobsDone': workerJobsDone,
     'workerArea': workerArea,
-    'avatarUrl': avatarUrl,
+    'avatarUrl': avatarUrl?.startsWith('data:') == true ? null : avatarUrl,
     'allowContactSharing': allowContactSharing,
     'businessName': businessName,
     'ownerName': ownerName,
@@ -112,6 +136,9 @@ class AppState extends ChangeNotifier {
       role = j['role'] == null
           ? null
           : UserRole.values.byName(j['role']! as String);
+      onboarding = j['onboarding'] == null
+          ? null
+          : OnboardingStep.values.byName(j['onboarding']! as String);
       phone = j['phone']! as String;
       workerName = j['workerName']! as String;
       skills = {for (final n in j['skills']! as List) skill(n)!};
@@ -134,6 +161,17 @@ class AppState extends ChangeNotifier {
     } on Object {
       phone = '';
       role = null;
+      onboarding = null;
+    }
+    // With server sign-in, a saved profile without tokens is not a session.
+    final session = tokens;
+    if (session != null && isSignedIn && !await session.hasSession) {
+      phone = '';
+      role = null;
+      onboarding = null;
+    }
+    if (session != null && isSignedIn && role == UserRole.worker) {
+      unawaited(loadWorkerProfile().catchError((Object _) {}));
     }
   }
 
@@ -143,6 +181,9 @@ class AppState extends ChangeNotifier {
   /// False until the user picks a language, so the picker shows once.
   bool languageSelected = false;
   UserRole? role;
+
+  /// Set while a new account is being registered; null once it is complete.
+  OnboardingStep? onboarding;
   String phone = '';
 
   String tr(String key) => translate(language, key);
@@ -153,6 +194,7 @@ class AppState extends ChangeNotifier {
     language = value;
     languageSelected = true;
     notifyListeners();
+    _syncLanguage();
   }
 
   void setRole(UserRole value) {
@@ -165,6 +207,110 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Completes a sign-in the server has verified. The server decides the role.
+  Future<void> signInWithSession(AuthSession session) async {
+    await tokens?.set(session.tokens);
+    role = session.role;
+    phone = '+91 ${session.nationalNumber}';
+    // A new device has no picture until the server tells it.
+    avatarUrl = session.photoUrl;
+    // The server has no name for an account that never finished registering.
+    onboarding = session.name.isEmpty ? OnboardingStep.name : null;
+    if (session.role == UserRole.worker) {
+      // Replace the demo profile with what the server holds for this worker.
+      workerName = session.name.isEmpty ? 'New worker' : session.name;
+      skills = {};
+      primarySkill = null;
+      available = false;
+      allowContactSharing = false;
+    } else {
+      businessName = session.name.isEmpty ? 'My Business' : session.name;
+    }
+    notifyListeners();
+    _syncLanguage();
+  }
+
+  /// Saves the name asked for during registration, then moves on to the
+  /// photo. Throws when the server cannot be reached, so the screen can retry.
+  Future<void> saveRegistrationName(String name) async {
+    final clean = name.trim();
+    final api = accountApi;
+    if (api is ProfileNameApi) await (api as ProfileNameApi).saveName(clean);
+    if (role == UserRole.business) {
+      businessName = clean;
+    } else {
+      workerName = clean;
+    }
+    onboarding = OnboardingStep.photo;
+    notifyListeners();
+  }
+
+  /// Starts registration for an account the offline demo just created.
+  void beginRegistration() {
+    onboarding = OnboardingStep.name;
+    notifyListeners();
+  }
+
+  void finishOnboarding() {
+    onboarding = null;
+    notifyListeners();
+  }
+
+  /// Loads the worker's skills, availability and contact choice from the
+  /// server. Throws when the server cannot be reached.
+  Future<void> loadWorkerProfile() async {
+    final api = workerApi;
+    if (api is! WorkerProfileApi) return;
+    final profile = await (api as WorkerProfileApi).fetchProfile();
+    if (profile.name.isNotEmpty) workerName = profile.name;
+    skills = profile.skills;
+    if (primarySkill != null && !skills.contains(primarySkill)) {
+      primarySkill = null;
+    }
+    available = profile.available;
+    allowContactSharing = profile.allowContact;
+    notifyListeners();
+  }
+
+  /// Sends the worker's position so businesses nearby can find them. The
+  /// server stores it; searches only ever show a rounded position.
+  Future<void> publishWorkerLocation(double latitude, double longitude) async {
+    final api = workerApi;
+    if (api is! WorkerProfileApi) return;
+    await (api as WorkerProfileApi).updateProfile(
+      latitude: latitude,
+      longitude: longitude,
+    );
+  }
+
+  // Best effort: a failed sync is retried on the next change or sign-in.
+  void _syncLanguage() {
+    final api = accountApi;
+    final code = serverLanguageCode(language);
+    if (api is! ProfileLanguageApi || code == null) return;
+    if (tokens == null || !isSignedIn) return;
+    unawaited(
+      (api as ProfileLanguageApi).saveLanguage(code).catchError((Object _) {}),
+    );
+  }
+
+  void _syncBusinessName(String name) {
+    final api = accountApi;
+    if (api is! ProfileNameApi || tokens == null || !isSignedIn) return;
+    unawaited((api as ProfileNameApi).saveName(name).catchError((Object _) {}));
+  }
+
+  // Best effort: a failed sync is retried on the next change or sign-in.
+  void _pushProfile({String? name, bool? allowContact}) {
+    final api = workerApi;
+    if (api is! WorkerProfileApi || tokens == null || !isSignedIn) return;
+    unawaited(
+      (api as WorkerProfileApi)
+          .updateProfile(name: name, allowContact: allowContact)
+          .catchError((Object _) {}),
+    );
+  }
+
   /// Stores a number the backend has verified, e.g. `9876543210`.
   void setVerifiedPhone(String nationalNumber) {
     phone = '+91 $nationalNumber';
@@ -175,8 +321,10 @@ class AppState extends ChangeNotifier {
   /// device so the next person using it cannot see them. The language
   /// choice stays.
   void signOut() {
+    unawaited(tokens?.clear());
     phone = '';
     role = null;
+    onboarding = null;
     workerName = 'New worker';
     skills = {};
     primarySkill = null;
@@ -235,6 +383,7 @@ class AppState extends ChangeNotifier {
     if (value.trim().isEmpty) return;
     workerName = value.trim();
     notifyListeners();
+    _pushProfile(name: workerName);
   }
 
   void setSkills(Set<Skill> value) {
@@ -256,8 +405,9 @@ class AppState extends ChangeNotifier {
 
   /// Shows [value] immediately and rolls back if the backend rejects it.
   /// Returns false when the change failed or another one is in progress.
+  /// A worker with no skills cannot go available: nobody could find them.
   Future<bool> setAvailable(bool value) async {
-    if (availabilityBusy) return false;
+    if (availabilityBusy || (value && skills.isEmpty)) return false;
     final previous = available;
     available = value;
     availabilityBusy = true;
@@ -315,6 +465,7 @@ class AppState extends ChangeNotifier {
   void setAllowContactSharing(bool value) {
     allowContactSharing = value;
     notifyListeners();
+    _pushProfile(allowContact: value);
   }
 
   // ---- Business ----
@@ -327,6 +478,7 @@ class AppState extends ChangeNotifier {
     if (value.trim().isEmpty) return;
     businessName = value.trim();
     notifyListeners();
+    if (role == UserRole.business) _syncBusinessName(businessName);
   }
 
   // ---- Business subscription ----

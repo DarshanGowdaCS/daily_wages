@@ -1,105 +1,99 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app_state.dart';
+import '../../profile_widgets.dart';
 import '../../theme.dart';
-import '../../widgets.dart';
-import '../account/delete_account_screen.dart';
-import '../session.dart';
+import '../account/common_profile_screen.dart';
 import 'subscription_page.dart';
 
-class BusinessProfilePage extends StatelessWidget {
+class BusinessProfilePage extends StatefulWidget {
   const BusinessProfilePage({super.key, required this.onSwitchTab});
 
   final ValueChanged<int> onSwitchTab;
 
-  Future<void> _editName(BuildContext context) async {
-    final app = context.app;
-    final value = await askText(
-      context,
-      title: 'Business name',
-      initial: app.businessName,
-    );
-    if (value != null) app.setBusinessName(value);
+  @override
+  State<BusinessProfilePage> createState() => _BusinessProfilePageState();
+}
+
+class _BusinessProfilePageState extends State<BusinessProfilePage> {
+  late Future<void> _status;
+
+  @override
+  void initState() {
+    super.initState();
+    _status = AppScope.read(context).refreshSubscription();
+  }
+
+  void _retry() {
+    final status = AppScope.read(context).refreshSubscription();
+    setState(() {
+      _status = status;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final app = context.app;
-    return Scaffold(
-      appBar: topBar(context, '🏢 Business Profile'),
-      body: ScreenBody(
+    return CommonProfileScreen(
+      roleSection: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppCard(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            onTap: () => _editName(context),
+          SettingsSection(
+            title: context.tr('subscription'),
             children: [
-              const AvatarCircle(emoji: '🏗️', size: 80),
-              Text(
-                app.businessName,
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              SmallText('Owner: ${app.ownerName} • 📞 ${app.phone}'),
-              Wrap(
-                spacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text.rich(
-                    TextSpan(
-                      children: [
-                        const TextSpan(text: '⭐ '),
-                        TextSpan(
-                          text: '${app.businessRating}',
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ],
+              FutureBuilder<void>(
+                future: _status,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return const Padding(
+                      padding: EdgeInsets.all(kSpaceL),
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+                  if (snapshot.hasError) {
+                    return ProfileSettingsTile(
+                      icon: Icons.error_outline,
+                      title: context.tr('profile_sub_error'),
+                      subtitle: context.tr('try_again'),
+                      onTap: _retry,
+                    );
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.all(kSpaceM),
+                    child: SubscriptionSummaryCard(
+                      onAction: () => widget.onSwitchTab(1),
                     ),
-                  ),
-                  const Tag('✔ Verified Business'),
-                ],
+                  );
+                },
               ),
-              const SmallText('Tap to edit name'),
+              ProfileSettingsTile(
+                icon: Icons.workspace_premium_outlined,
+                title: context.tr('profile_plans'),
+                onTap: () => widget.onSwitchTab(1),
+              ),
             ],
           ),
-          const Text(
-            '🔓 My Subscription',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-          ),
-          SubscriptionSummaryCard(onAction: () => onSwitchTab(1)),
-          AppCard(
+          const SizedBox(height: kSpaceL),
+          SettingsSection(
+            title: context.tr('profile_business_details'),
             children: [
-              InfoRow(label: '📍 Address', value: app.businessAddress),
-              const InfoRow(label: '🧾 GST / Shop ID', trailing: Tag('✔')),
-            ],
-          ),
-          Row(
-            spacing: 10,
-            children: [
-              Expanded(
-                child: BigButton(
-                  label: '🌐 ${context.tr('language')}',
-                  outlined: true,
-                  onPressed: () => showLanguageSheet(context),
-                ),
+              ListTile(
+                leading: const Icon(Icons.person_outline),
+                title: Text(context.tr('profile_owner')),
+                subtitle: Text(app.ownerName),
               ),
-              Expanded(
-                child: BigButton(
-                  label: '🆘 ${context.tr('help')}',
-                  outlined: true,
-                  onPressed: () => showHelpDialog(context),
-                ),
+              ListTile(
+                leading: const Icon(Icons.location_on_outlined),
+                title: Text(context.tr('profile_address')),
+                subtitle: Text(app.businessAddress),
+              ),
+              ListTile(
+                leading: const Icon(Icons.star_outline),
+                title: Text(context.tr('profile_rating')),
+                subtitle: Text('${app.businessRating}'),
               ),
             ],
           ),
-          BigButton(
-            label: '🚪 ${context.tr('logout')}',
-            color: kRed,
-            outlined: true,
-            onPressed: () => logOut(context),
-          ),
-          const DeleteAccountSection(),
         ],
       ),
     );

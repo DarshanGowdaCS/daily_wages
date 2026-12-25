@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'account_api.dart';
 import 'account_ui.dart';
 import 'app_state.dart';
+import 'sms_code_listener.dart';
 import 'theme.dart';
 
 /// Digit boxes backed by one invisible text field, so paste and autofill work.
@@ -89,10 +90,18 @@ class OtpPanel extends StatefulWidget {
     required this.challenge,
     required this.onVerify,
     required this.onResend,
+    this.autoSubmit = false,
+    this.autofocus = false,
   });
 
   final String title;
   final OtpChallenge challenge;
+
+  /// Verify as soon as the last digit is in, without pressing the button.
+  final bool autoSubmit;
+
+  /// Open the keyboard when the panel appears.
+  final bool autofocus;
 
   /// Throws [AccountApiException] when the code is rejected.
   final Future<void> Function(String otp) onVerify;
@@ -112,16 +121,36 @@ class _OtpPanelState extends State<OtpPanel> {
   bool _locked = false;
   String? _error;
   Timer? _timer;
+  StreamSubscription<String>? _sms;
 
   @override
   void initState() {
     super.initState();
-    _otp.addListener(() => setState(() {}));
+    _sms = smsCodeListener.start().listen(_onSms);
+    _otp.addListener(() {
+      setState(() {});
+      // `_busy` blocks a second submit while the first one is in flight.
+      final length = context.app.otpLength;
+      if (widget.autoSubmit &&
+          _otp.text.length == length &&
+          !_busy &&
+          !_locked &&
+          !_expired) {
+        _verify();
+      }
+    });
     _start(widget.challenge);
+    if (widget.autofocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focus.requestFocus();
+      });
+    }
   }
 
   @override
   void dispose() {
+    _sms?.cancel();
+    smsCodeListener.stop();
     _timer?.cancel();
     _otp.dispose();
     _focus.dispose();
@@ -155,6 +184,14 @@ class _OtpPanelState extends State<OtpPanel> {
   }
 
   bool get _expired => _expirySecs <= 0;
+
+  /// A code read from the SMS fills the boxes; the usual listener then
+  /// submits it once, the same as a typed code.
+  void _onSms(String code) {
+    if (!mounted || _busy || _locked || _expired) return;
+    if (code.length != context.app.otpLength) return;
+    _otp.text = code;
+  }
 
   Future<void> _verify() async {
     setState(() {
@@ -207,7 +244,9 @@ class _OtpPanelState extends State<OtpPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final canVerify = !_busy && !_locked && !_expired && _otp.text.length == 4;
+    final length = context.app.otpLength;
+    final canVerify =
+        !_busy && !_locked && !_expired && _otp.text.length == length;
     final canResend = !_busy && _resendSecs <= 0;
     final expiredNote = _expired && _error == null && !_locked
         ? context.tr('err_otp_expired')
@@ -237,6 +276,7 @@ class _OtpPanelState extends State<OtpPanel> {
           controller: _otp,
           focusNode: _focus,
           enabled: !_busy && !_locked && !_expired,
+          length: length,
         ),
         if (message != null) ...[
           const SizedBox(height: kSpaceS),

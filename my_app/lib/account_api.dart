@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'dart:typed_data';
+
+import 'models.dart';
 
 /// Why an account request failed. The UI shows a localized message per kind.
 enum AccountError {
@@ -13,6 +16,15 @@ enum AccountError {
   otpExpired,
   tooManyAttempts,
   rateLimited,
+
+  /// The number is registered with the other role (worker vs business).
+  roleConflict,
+
+  /// The account was blocked or removed and cannot sign in.
+  accountUnavailable,
+
+  /// The new number already belongs to another account.
+  phoneInUse,
 
   /// The thing asked about is no longer open, e.g. an expired request.
   gone,
@@ -89,6 +101,27 @@ class DeletionReceipt {
   final String? reference;
 }
 
+/// Saves the name given during registration. Kept apart from [AccountApi] so
+/// a backend can offer the rest without it; [AppState] checks for it with `is`.
+abstract class ProfileNameApi {
+  Future<void> saveName(String name);
+}
+
+/// Saves the chosen language. [AppState] checks for it with `is`.
+abstract class ProfileLanguageApi {
+  Future<void> saveLanguage(String code);
+}
+
+/// The code the server stores, or null for languages it does not support yet.
+String? serverLanguageCode(AppLanguage language) => switch (language) {
+  AppLanguage.english => 'en',
+  AppLanguage.hindi => 'hi',
+  AppLanguage.kannada => 'kn',
+  AppLanguage.tamil => 'ta',
+  AppLanguage.telugu => 'te',
+  _ => null,
+};
+
 enum PrivacyRequestType { access, correction, grievance }
 
 enum ConsentKind { contactSharing }
@@ -144,6 +177,24 @@ abstract class AccountApi {
   });
 
   Future<String?> submitSupportReport(String message);
+}
+
+/// Offline demo: names are accepted and the picture is kept in memory as a
+/// data URL instead of being uploaded.
+class DemoProfileApi extends UnavailableAccountApi implements ProfileNameApi {
+  const DemoProfileApi();
+
+  @override
+  Future<void> saveName(String name) async {}
+
+  @override
+  Future<String> uploadProfilePhoto(
+    Uint8List bytes, {
+    required String mimeType,
+  }) async => 'data:$mimeType;base64,${base64Encode(bytes)}';
+
+  @override
+  Future<void> removeProfilePhoto() async {}
 }
 
 class UnavailableAccountApi implements AccountApi {

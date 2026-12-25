@@ -201,6 +201,14 @@ enum Skill {
     this.gu,
   );
 
+  static final Map<String, Map<AppLanguage, String>> _serverLabels = {};
+
+  static void applyServerLabels(Map<String, Map<AppLanguage, String>> labels) {
+    _serverLabels
+      ..clear()
+      ..addAll(labels);
+  }
+
   final String emoji;
   final IconData icon;
   final String en;
@@ -212,16 +220,18 @@ enum Skill {
   final String bn;
   final String gu;
 
-  String label(AppLanguage language) => switch (language) {
-    AppLanguage.english => en,
-    AppLanguage.hindi => hi,
-    AppLanguage.tamil => ta,
-    AppLanguage.telugu => te,
-    AppLanguage.kannada => kn,
-    AppLanguage.marathi => mr,
-    AppLanguage.bengali => bn,
-    AppLanguage.gujarati => gu,
-  };
+  String label(AppLanguage language) =>
+      _serverLabels[name]?[language] ??
+      switch (language) {
+        AppLanguage.english => en,
+        AppLanguage.hindi => hi,
+        AppLanguage.tamil => ta,
+        AppLanguage.telugu => te,
+        AppLanguage.kannada => kn,
+        AppLanguage.marathi => mr,
+        AppLanguage.bengali => bn,
+        AppLanguage.gujarati => gu,
+      };
 
   /// Bundled photo; the UI falls back to [icon] when the file is missing.
   String get asset => 'assets/skills/$name.jpg';

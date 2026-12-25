@@ -3,21 +3,38 @@
   "workspaceId": "99f64cb064339d15",
   "workspaceName": "Own_app",
   "enabled": true,
-  "updatedAt": "2026-12-23T15:52:59.235Z",
+  "updatedAt": "2026-12-25T07:55:44.067Z",
   "detectedStack": {
     "languages": [
+      "JavaScript/TypeScript",
       "Kotlin"
     ],
     "frameworks": [],
-    "packageManager": "gradle",
-    "uiLibraries": [],
+    "packageManager": "npm",
+    "uiLibraries": [
+      "Tailwind"
+    ],
     "orm": [],
     "authLibraries": [],
     "validationLibraries": [],
     "paymentLibraries": [],
-    "testTools": [],
-    "scripts": {},
+    "testTools": [
+      "Vitest"
+    ],
+    "scripts": {
+      "admin-web/ng": "ng",
+      "admin-web/start": "ng serve --proxy-config proxy.conf.json",
+      "admin-web/build": "ng build",
+      "admin-web/watch": "ng build --watch --configuration development",
+      "admin-web/test": "ng test",
+      "server/start": "node server.js",
+      "server/test": "node --test",
+      "server/migrate": "node admin/migrate.js",
+      "server/admin:create": "node admin/create-admin.js"
+    },
     "importantDirs": [
+      "admin-web",
+      "server",
       "my_app/android"
     ],
     "sensitiveFiles": []
@@ -25,9 +42,287 @@
   "sections": {
     "stack": [],
     "packageManager": [],
-    "architectureRules": [],
+    "architectureRules": [
+      {
+        "id": "cbeb7bf2dbffd807",
+        "text": "Multi-service repo orchestrated via docker-compose.yml. Services: postgres, api, admin-web.",
+        "kind": "fact",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "docker-compose.yml"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+      }
+    ],
     "codingConventions": [],
-    "sensitiveFiles": [],
+    "sensitiveFiles": [
+      {
+        "id": "7b13eeeeb5bb7894",
+        "text": "Environment file: admin-web/.env.example",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "admin-web/.env.example"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+      },
+      {
+        "id": "fec2dbb5509a0ce5",
+        "text": "Auth code: admin-web/src/app/auth/login-page.ts",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "admin-web/src/app/auth/login-page.ts"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+      },
+      {
+        "id": "f7a53a7344d813ab",
+        "text": "Auth code: admin-web/src/app/core/auth.guard.ts",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "admin-web/src/app/core/auth.guard.ts"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+      },
+      {
+        "id": "8fcc94a743b22e05",
+        "text": "Auth code: admin-web/src/app/core/auth.service.ts",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "admin-web/src/app/core/auth.service.ts"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+      },
+      {
+        "id": "4f2a89e16752480f",
+        "text": "Permissions: admin-web/src/app/core/permission.guard.ts",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "admin-web/src/app/core/permission.guard.ts"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+      },
+      {
+        "id": "e9c1a2dafbb371ae",
+        "text": "Dashboard area: admin-web/src/app/dashboard/dashboard-page.ts",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "admin-web/src/app/dashboard/dashboard-page.ts"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+      },
+      {
+        "id": "0ff1df2325e49185",
+        "text": "Environment file: server/.env.example",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/.env.example"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+      },
+      {
+        "id": "c9a983e512907b59",
+        "text": "Admin area: server/admin/001_admin_foundation.sql",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/admin/001_admin_foundation.sql"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+      },
+      {
+        "id": "61dbe07330e41a32",
+        "text": "Admin area: server/admin/api.js",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/admin/api.js"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+      },
+      {
+        "id": "57cbc773c97e29fb",
+        "text": "Admin area: server/admin/create-admin.js",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/admin/create-admin.js"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+      },
+      {
+        "id": "aad6bba9bba097b5",
+        "text": "Admin area: server/admin/database.js",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/admin/database.js"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+      },
+      {
+        "id": "4de45fec1de260bb",
+        "text": "Admin area: server/admin/migrate.js",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/admin/migrate.js"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+      },
+      {
+        "id": "74f2fe8c984c8020",
+        "text": "Permissions: server/admin/permissions.js",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/admin/permissions.js"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+      },
+      {
+        "id": "19f88c53050ce047",
+        "text": "Admin area: server/admin/security.js",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/admin/security.js"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+      },
+      {
+        "id": "8691ba101075918d",
+        "text": "Admin area: server/admin/api.test.js",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/admin/api.test.js"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+      },
+      {
+        "id": "b73223e7cee1ccdf",
+        "text": "Environment file: .env",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": ".env"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+      },
+      {
+        "id": "215daa5397b3a65e",
+        "text": "Admin area: server/admin/002_mobile_domain.sql",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/admin/002_mobile_domain.sql"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+      },
+      {
+        "id": "d2d91991e7916b77",
+        "text": "Auth code: server/mobile/auth.js",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/mobile/auth.js"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+      },
+      {
+        "id": "bb3abf7608ad54e2",
+        "text": "Admin area: server/admin/003_account_lifecycle.sql",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/admin/003_account_lifecycle.sql"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+      },
+      {
+        "id": "00f394cdaed71967",
+        "text": "Admin area: server/admin/records.js",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/admin/records.js"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+      },
+      {
+        "id": "82aab41754d1b5e1",
+        "text": "Admin area: server/admin/records.test.js",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/admin/records.test.js"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+      },
+      {
+        "id": "998fd25cc35dad2f",
+        "text": "Admin area: server/admin/004_profile_photos.sql",
+        "kind": "risk",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/admin/004_profile_photos.sql"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+      }
+    ],
     "forbiddenActions": [
       {
         "id": "2584a37e67ec669e",
@@ -36,17 +331,432 @@
         "source": "repo_detected",
         "confidence": "confirmed",
         "scope": "workspace",
-        "lastVerifiedAt": "2026-12-23T15:52:59.235Z"
+        "lastVerifiedAt": "2026-12-24T06:12:15.554Z"
+      },
+      {
+        "id": "c8ffd33e6b6550b6",
+        "text": "Never log or commit values for env names: ADMIN_ENCRYPTION_KEY, PAYMENT_WEBHOOK_SECRET.",
+        "kind": "constraint",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "lastVerifiedAt": "2026-12-24T06:15:27.833Z"
+      },
+      {
+        "id": "f1657a932a959589",
+        "text": "Never log or commit values for env names: KAAMNOW_TEST_DATABASE_URL, KAAMNOW_TEST_ENCRYPTION_KEY, ADMIN_ENCRYPTION_KEY, PAYMENT_WEBHOOK_SECRET.",
+        "kind": "constraint",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "lastVerifiedAt": "2026-12-24T14:04:24.612Z"
+      },
+      {
+        "id": "7586c79cbf27eb4f",
+        "text": "Never log or commit values for env names: KAAMNOW_TEST_DATABASE_URL, KAAMNOW_TEST_ENCRYPTION_KEY, ADMIN_ENCRYPTION_KEY, MOBILE_AUTH_SECRET, PAYMENT_WEBHOOK_SECRET.",
+        "kind": "constraint",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
       }
     ],
-    "allowedCommands": [],
+    "allowedCommands": [
+      {
+        "id": "af421fde7a8b7e97",
+        "text": "npm run start (in admin-web) -> ng serve",
+        "kind": "command",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "admin-web/package.json"
+        },
+        "appliesTo": [
+          "admin-web"
+        ],
+        "lastVerifiedAt": "2026-12-24T06:15:19.383Z"
+      },
+      {
+        "id": "aa4c6ebb3c6db9a7",
+        "text": "npm run build (in admin-web) -> ng build",
+        "kind": "command",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "admin-web/package.json"
+        },
+        "appliesTo": [
+          "admin-web"
+        ],
+        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+      },
+      {
+        "id": "40c35c8dcda15a03",
+        "text": "npm run test (in admin-web) -> ng test",
+        "kind": "command",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "admin-web/package.json"
+        },
+        "appliesTo": [
+          "admin-web"
+        ],
+        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+      },
+      {
+        "id": "7988fa7dd011a503",
+        "text": "npm run start (in server) -> node server.js",
+        "kind": "command",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/package.json"
+        },
+        "appliesTo": [
+          "server"
+        ],
+        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+      },
+      {
+        "id": "0824314c5f47f9cb",
+        "text": "npm run test (in server) -> node --test",
+        "kind": "command",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/package.json"
+        },
+        "appliesTo": [
+          "server"
+        ],
+        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+      },
+      {
+        "id": "c1d349d9142b0f30",
+        "text": "npm run start (in admin-web) -> ng serve --proxy-config proxy.conf.json",
+        "kind": "command",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "admin-web/package.json"
+        },
+        "appliesTo": [
+          "admin-web"
+        ],
+        "lastVerifiedAt": "2026-12-25T07:55:44.067Z"
+      }
+    ],
     "businessRules": [],
-    "integrationRules": [],
+    "integrationRules": [
+      {
+        "id": "028fcdf1303971b6",
+        "text": "Project ships with Docker. Verify Docker build before considering deploy ready.",
+        "kind": "constraint",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "server/Dockerfile"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+      }
+    ],
     "testingExpectations": [],
-    "agentInstructions": [],
+    "agentInstructions": [
+      {
+        "id": "5c93494d120ebf13",
+        "text": "This repo orchestrates multiple services (postgres, api, admin-web). Check the relevant service directory before editing.",
+        "kind": "constraint",
+        "source": "repo_detected",
+        "confidence": "confirmed",
+        "scope": "workspace",
+        "evidence": {
+          "file": "docker-compose.yml"
+        },
+        "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+      }
+    ],
     "openQuestions": []
   },
   "packages": [
+    {
+      "path": "admin-web",
+      "name": "admin-web",
+      "detectedStack": {
+        "languages": [
+          "JavaScript/TypeScript"
+        ],
+        "frameworks": [],
+        "packageManager": "npm",
+        "uiLibraries": [
+          "Tailwind"
+        ],
+        "orm": [],
+        "authLibraries": [],
+        "validationLibraries": [],
+        "paymentLibraries": [],
+        "testTools": [
+          "Vitest"
+        ],
+        "scripts": {
+          "ng": "ng",
+          "start": "ng serve --proxy-config proxy.conf.json",
+          "build": "ng build",
+          "watch": "ng build --watch --configuration development",
+          "test": "ng test"
+        },
+        "importantDirs": [
+          "src"
+        ],
+        "sensitiveFiles": []
+      },
+      "items": [
+        {
+          "id": "admin-web:fact:Project name: admin-web",
+          "text": "Project name: admin-web",
+          "kind": "fact",
+          "source": "repo_detected",
+          "confidence": "confirmed",
+          "scope": "package",
+          "evidence": {
+            "file": "admin-web/package.json"
+          },
+          "appliesTo": [
+            "admin-web"
+          ],
+          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        },
+        {
+          "id": "admin-web:constraint:Use npm as package manager.",
+          "text": "Use npm as package manager.",
+          "kind": "constraint",
+          "source": "repo_detected",
+          "confidence": "confirmed",
+          "scope": "package",
+          "evidence": {
+            "file": "admin-web/package.json"
+          },
+          "appliesTo": [
+            "admin-web"
+          ],
+          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        },
+        {
+          "id": "admin-web:convention:Tests use Vitest.",
+          "text": "Tests use Vitest.",
+          "kind": "convention",
+          "source": "repo_detected",
+          "confidence": "confirmed",
+          "scope": "package",
+          "evidence": {
+            "file": "admin-web/package.json"
+          },
+          "appliesTo": [
+            "admin-web"
+          ],
+          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        },
+        {
+          "id": "admin-web:command:npm run start -> ng serve --proxy-config",
+          "text": "npm run start -> ng serve --proxy-config proxy.conf.json",
+          "kind": "command",
+          "source": "repo_detected",
+          "confidence": "confirmed",
+          "scope": "package",
+          "evidence": {
+            "file": "admin-web/package.json"
+          },
+          "appliesTo": [
+            "admin-web"
+          ],
+          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        },
+        {
+          "id": "admin-web:command:npm run build -> ng build",
+          "text": "npm run build -> ng build",
+          "kind": "command",
+          "source": "repo_detected",
+          "confidence": "confirmed",
+          "scope": "package",
+          "evidence": {
+            "file": "admin-web/package.json"
+          },
+          "appliesTo": [
+            "admin-web"
+          ],
+          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        },
+        {
+          "id": "admin-web:command:npm run test -> ng test",
+          "text": "npm run test -> ng test",
+          "kind": "command",
+          "source": "repo_detected",
+          "confidence": "confirmed",
+          "scope": "package",
+          "evidence": {
+            "file": "admin-web/package.json"
+          },
+          "appliesTo": [
+            "admin-web"
+          ],
+          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        },
+        {
+          "id": "admin-web:constraint:Project ships with Docker. Verify Docker",
+          "text": "Project ships with Docker. Verify Docker build before considering deploy ready.",
+          "kind": "constraint",
+          "source": "repo_detected",
+          "confidence": "confirmed",
+          "scope": "package",
+          "evidence": {
+            "file": "admin-web/Dockerfile"
+          },
+          "appliesTo": [
+            "admin-web"
+          ],
+          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        }
+      ]
+    },
+    {
+      "path": "server",
+      "name": "kaamnow-api",
+      "detectedStack": {
+        "languages": [
+          "JavaScript/TypeScript"
+        ],
+        "frameworks": [],
+        "packageManager": "npm",
+        "uiLibraries": [],
+        "orm": [],
+        "authLibraries": [],
+        "validationLibraries": [],
+        "paymentLibraries": [],
+        "testTools": [],
+        "scripts": {
+          "start": "node server.js",
+          "test": "node --test",
+          "migrate": "node admin/migrate.js",
+          "admin:create": "node admin/create-admin.js"
+        },
+        "importantDirs": [],
+        "sensitiveFiles": []
+      },
+      "items": [
+        {
+          "id": "server:fact:Project name: kaamnow-api",
+          "text": "Project name: kaamnow-api",
+          "kind": "fact",
+          "source": "repo_detected",
+          "confidence": "confirmed",
+          "scope": "package",
+          "evidence": {
+            "file": "server/package.json"
+          },
+          "appliesTo": [
+            "server"
+          ],
+          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        },
+        {
+          "id": "server:command:npm run start -> node server.js",
+          "text": "npm run start -> node server.js",
+          "kind": "command",
+          "source": "repo_detected",
+          "confidence": "confirmed",
+          "scope": "package",
+          "evidence": {
+            "file": "server/package.json"
+          },
+          "appliesTo": [
+            "server"
+          ],
+          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        },
+        {
+          "id": "server:command:npm run test -> node --test",
+          "text": "npm run test -> node --test",
+          "kind": "command",
+          "source": "repo_detected",
+          "confidence": "confirmed",
+          "scope": "package",
+          "evidence": {
+            "file": "server/package.json"
+          },
+          "appliesTo": [
+            "server"
+          ],
+          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        },
+        {
+          "id": "server:command:npm run migrate -> node admin/migrate.js",
+          "text": "npm run migrate -> node admin/migrate.js",
+          "kind": "command",
+          "source": "repo_detected",
+          "confidence": "confirmed",
+          "scope": "package",
+          "evidence": {
+            "file": "server/package.json"
+          },
+          "appliesTo": [
+            "server"
+          ],
+          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        },
+        {
+          "id": "server:constraint:Project ships with Docker. Verify Docker",
+          "text": "Project ships with Docker. Verify Docker build before considering deploy ready.",
+          "kind": "constraint",
+          "source": "repo_detected",
+          "confidence": "confirmed",
+          "scope": "package",
+          "evidence": {
+            "file": "server/Dockerfile"
+          },
+          "appliesTo": [
+            "server"
+          ],
+          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        },
+        {
+          "id": "server:fact:Multi-service repo orchestrated via dock",
+          "text": "Multi-service repo orchestrated via docker-compose.yml. Services: postgres.",
+          "kind": "fact",
+          "source": "repo_detected",
+          "confidence": "confirmed",
+          "scope": "package",
+          "evidence": {
+            "file": "server/docker-compose.yml"
+          },
+          "appliesTo": [
+            "server"
+          ],
+          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        },
+        {
+          "id": "server:constraint:This repo orchestrates multiple services",
+          "text": "This repo orchestrates multiple services (postgres). Check the relevant service directory before editing.",
+          "kind": "constraint",
+          "source": "repo_detected",
+          "confidence": "confirmed",
+          "scope": "package",
+          "evidence": {
+            "file": "server/docker-compose.yml"
+          },
+          "appliesTo": [
+            "server"
+          ],
+          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
+        }
+      ]
+    },
     {
       "path": "my_app/android",
       "name": "my_app/android",
@@ -80,7 +790,7 @@
           "appliesTo": [
             "my_app/android"
           ],
-          "lastVerifiedAt": "2026-12-23T15:52:59.235Z"
+          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
         },
         {
           "id": "my_app/android:command:./gradlew build / ./gradlew test / ./gra",
@@ -95,7 +805,7 @@
           "appliesTo": [
             "my_app/android"
           ],
-          "lastVerifiedAt": "2026-12-23T15:52:59.235Z"
+          "lastVerifiedAt": "2026-12-25T07:55:44.066Z"
         }
       ]
     }

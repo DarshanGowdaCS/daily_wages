@@ -1,0 +1,40 @@
+<section class="dashboard">
+  <div class="welcome-row">
+    <div><div class="eyebrow">PLATFORM HEALTH</div><h1>Good morning<span class="period">.</span></h1><p class="subhead">A live view of activity across the KaamNow network.</p></div>
+    <div class="dashboard-actions"><span class="data-source"><ng-icon name="lucideWifi" size="15" /> Live API data</span><label class="range-label" for="range">Period</label><select id="range" [value]="days()" (change)="setRange($any($event.target).value)"><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select><button class="refresh" (click)="load()" [disabled]="loading()" aria-label="Refresh dashboard"><ng-icon name="lucideRefreshCw" size="16" /></button></div>
+  </div>
+
+  @if (loading()) {
+    <div class="metric-grid" aria-label="Loading metrics"><div class="metric skeleton"></div><div class="metric skeleton"></div><div class="metric skeleton"></div><div class="metric skeleton"></div><div class="metric skeleton"></div><div class="metric skeleton"></div><div class="metric skeleton"></div><div class="metric skeleton"></div></div>
+    <div class="below-grid"><div class="panel skeleton panel-skeleton"></div><div class="panel skeleton panel-skeleton"></div></div>
+  } @else if (error()) {
+    <div class="error-state" role="alert"><span class="error-icon"><ng-icon name="lucideCircleAlert" size="22" /></span><div><h2>Dashboard unavailable</h2><p>{{ error() }}</p><button class="retry-button" (click)="load()">Try again</button></div></div>
+  } @else if (summary(); as data) {
+    @if (metrics().length === 0) {
+      <div class="empty-state"><span class="empty-icon"><ng-icon name="lucideActivity" size="24" /></span><h2>No dashboard metrics yet</h2><p>The admin API returned no metrics for this period.</p></div>
+    } @else {
+      <div class="metric-grid">
+        @for (metric of metrics(); track metric.key) {
+          <article class="metric-card">
+            <div class="metric-top"><span class="metric-icon" [class]="'metric-icon ' + metric.color"><ng-icon [name]="metric.icon" size="18" /></span>@if (metric.changePercent != null) { <span class="change" [class.negative]="metric.trend === 'down'">{{ metric.trend === 'down' ? '↓' : '↑' }} {{ metric.changePercent }}%</span> }</div>
+            <div class="metric-value">{{ metric.formatted }}</div><div class="metric-label">{{ metric.label }}</div>
+          </article>
+        }
+      </div>
+      <div class="below-grid">
+        <section class="panel chart-panel"><div class="panel-heading"><div><h2>Worker growth</h2><p>Registrations by period</p></div><span class="chart-tag">{{ data.workerGrowth.length }} periods</span></div>
+          @if (data.workerGrowth.length === 0) { <div class="chart-empty">No growth data returned for this date range.</div> }
+          @else { <div class="bar-chart" role="img" aria-label="Worker registrations by period">@for (point of data.workerGrowth; track point.period) { <div class="bar-item"><div class="bar-track"><div class="bar-fill blue-fill" [style.height.%]="point.count / maxWorkers() * 100" [attr.title]="point.count + ' registrations'"></div></div><span>{{ point.period }}</span></div> }</div> }
+        </section>
+        <section class="panel chart-panel"><div class="panel-heading"><div><h2>Subscription revenue</h2><p>Payments confirmed by the backend</p></div><span class="chart-tag">INR</span></div>
+          @if (data.subscriptionRevenue.length === 0) { <div class="chart-empty">No confirmed revenue data returned for this date range.</div> }
+          @else { <div class="bar-chart" role="img" aria-label="Subscription revenue by period">@for (point of data.subscriptionRevenue; track point.period) { <div class="bar-item"><div class="bar-track"><div class="bar-fill green-fill" [style.height.%]="point.amountInr / maxRevenue() * 100" [attr.title]="'₹' + point.amountInr"></div></div><span>{{ point.period }}</span></div> }</div> }
+        </section>
+      </div>
+      <section class="panel activity-panel"><div class="panel-heading"><div><h2>Recent activity</h2><p>Administrative events from the audit service</p></div><a routerLink="/audit-logs" class="view-all">View audit log <span>→</span></a></div>
+        @if (data.recentActivities.length === 0) { <div class="activity-empty">No audit activity was returned for this period.</div> }
+        @else { <div class="activity-list">@for (activity of data.recentActivities; track activity.id) { <article class="activity-row"><span class="activity-mark"><ng-icon name="lucideActivity" size="15" /></span><div class="activity-copy"><b>{{ activity.action }}</b><span>{{ activity.actor }} <span class="activity-target">· {{ activity.target }}</span></span></div><time>{{ activity.at | date:'MMM d, h:mm a' }}</time></article> }</div> }
+      </section>
+    }
+  }
+</section>

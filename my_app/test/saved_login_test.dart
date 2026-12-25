@@ -6,8 +6,11 @@ import 'package:my_app/app_state.dart';
 import 'package:my_app/location_gate.dart';
 import 'package:my_app/main.dart';
 import 'package:my_app/models.dart';
+import 'package:my_app/screens/language_page.dart';
 import 'package:my_app/session_store.dart';
 import 'package:my_app/subscription_api.dart';
+
+import 'login_helpers.dart';
 
 class _Location extends LocationAccess {
   @override
@@ -42,35 +45,22 @@ Future<AppState> _start(WidgetTester tester, MemorySessionStore store) async {
 Future<void> _login(
   WidgetTester tester,
   String roleLabel, {
-  bool pickLanguage = true,
-}) async {
-  await tester.tap(find.text(roleLabel));
-  await tester.pumpAndSettle();
-  await tester.enterText(find.byType(TextField).first, '9876543210');
-  await tester.pump();
-  await tester.pump();
-  await tester.tap(find.text('📩 SEND OTP'));
-  await tester.pumpAndSettle();
-  await tester.enterText(find.byKey(const Key('otp_field')), '4725');
-  await tester.pumpAndSettle();
-  await tester.tap(find.text('✔ CONTINUE'));
-  await tester.pumpAndSettle();
-  if (pickLanguage) {
-    await tester.tap(find.text('English'));
-    await tester.pumpAndSettle();
-  }
-}
+  String language = 'English',
+}) => loginFlow(tester, roleLabel, language: language);
 
 void main() {
-  testWidgets('first start asks for role and OTP', (tester) async {
+  testWidgets('first start shows the language picker before anything else', (
+    tester,
+  ) async {
     await _start(tester, MemorySessionStore());
-    expect(find.text('I WANT WORK'), findsOneWidget);
+    expect(find.text('Choose your language'), findsOneWidget);
+    expect(find.text('I Want to Work'), findsNothing);
   });
 
   testWidgets('worker stays signed in after the app restarts', (tester) async {
     final store = MemorySessionStore();
     await _start(tester, store);
-    await _login(tester, 'I WANT WORK');
+    await _login(tester, 'I Want to Work');
 
     await tester.pumpWidget(const SizedBox());
     final state = await _start(tester, store);
@@ -80,25 +70,29 @@ void main() {
     expect(state.languageSelected, isTrue);
   });
 
-  testWidgets('language picker returns if the app closed before a choice', (
+  testWidgets('a chosen language is preselected on the next start', (
     tester,
   ) async {
     final store = MemorySessionStore();
     await _start(tester, store);
-    await _login(tester, 'I WANT WORK', pickLanguage: false);
+    await tester.tap(find.text('हिन्दी'));
+    await tester.pumpAndSettle();
+    await tapContinue(tester);
+    expect(find.text('आप क्या करना चाहते हैं?'), findsOneWidget);
 
+    // The app closes before a role is chosen: the picker returns, in Hindi.
     await tester.pumpWidget(const SizedBox());
-    await _start(tester, store);
-    expect(find.text('English'), findsOneWidget);
-    expect(find.text('Available for Work'), findsNothing);
+    final state = await _start(tester, store);
+    expect(state.language, AppLanguage.hindi);
+    expect(find.byType(LanguagePage), findsOneWidget);
+    await tapContinue(tester);
+    expect(find.text('आप क्या करना चाहते हैं?'), findsOneWidget);
   });
 
   testWidgets('chosen language is kept for the next login', (tester) async {
     final store = MemorySessionStore();
     await _start(tester, store);
-    await _login(tester, 'I WANT WORK', pickLanguage: false);
-    await tester.tap(find.text('हिन्दी'));
-    await tester.pumpAndSettle();
+    await _login(tester, 'मुझे काम चाहिए', language: 'हिन्दी');
 
     await tester.pumpWidget(const SizedBox());
     final state = await _start(tester, store);
@@ -111,7 +105,7 @@ void main() {
   ) async {
     final store = MemorySessionStore();
     await _start(tester, store);
-    await _login(tester, 'I NEED WORKERS');
+    await _login(tester, 'I Need Workers');
 
     await tester.pumpWidget(const SizedBox());
     await _start(tester, store);
@@ -121,7 +115,7 @@ void main() {
   testWidgets('log out clears the saved login', (tester) async {
     final store = MemorySessionStore();
     await _start(tester, store);
-    await _login(tester, 'I WANT WORK');
+    await _login(tester, 'I Want to Work');
     await tester.tap(find.byIcon(Icons.account_circle).last);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Logout'));
@@ -133,7 +127,9 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     await _start(tester, store);
-    expect(find.text('I WANT WORK'), findsOneWidget);
+    expect(find.text('Choose your language'), findsOneWidget);
+    await tapContinue(tester);
+    expect(find.text('I Want to Work'), findsOneWidget);
   });
 
   test('profile edits are restored', () async {

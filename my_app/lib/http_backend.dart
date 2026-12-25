@@ -41,6 +41,9 @@ class BackendClient {
     path: '${baseUri.path.replaceAll(RegExp(r'/$'), '')}$path',
   );
 
+  /// A server path such as `/photos/<id>` as a full link.
+  String absoluteUrl(String path) => _uri(path).toString();
+
   Future<void> _prepare(
     HttpClientRequest request,
     String accept,
@@ -58,6 +61,8 @@ class BackendClient {
     String method,
     String path, {
     Object? json,
+    List<int>? bytes,
+    String? contentType,
     Map<String, String>? headers,
   }) async {
     final client = _newClient()..connectionTimeout = timeout;
@@ -67,6 +72,13 @@ class BackendClient {
       if (json != null) {
         request.headers.contentType = ContentType.json;
         request.write(jsonEncode(json));
+      } else if (bytes != null) {
+        request.headers.set(
+          HttpHeaders.contentTypeHeader,
+          contentType ?? 'application/octet-stream',
+        );
+        request.contentLength = bytes.length;
+        request.add(bytes);
       }
       final response = await request.close().timeout(timeout);
       final text = await response
@@ -205,8 +217,34 @@ class HttpWorkerDirectory implements WorkerDirectory {
   Future<List<Skill>> fetchSkills() async {
     final res = await client.send('GET', '/skills');
     if (res.status != 200) throw BackendClient.errorFor(res.status);
-    final ids = (res.body is Map ? (res.body as Map)['skillIds'] : null);
+    final body = res.body;
+    final ids = (body is Map ? body['skillIds'] : null);
     if (ids is! List) throw const AccountApiException(AccountError.failed);
+    final definitions = body is Map ? body['skills'] : null;
+    if (definitions is List) {
+      final translations = <String, Map<AppLanguage, String>>{};
+      for (final definition in definitions) {
+        if (definition is! Map || definition['id'] is! String) continue;
+        final id = definition['id'] as String;
+        if (_skill(id) == null || definition['names'] is! Map) continue;
+        final names = definition['names'] as Map;
+        final localized = <AppLanguage, String>{};
+        for (final (locale, language) in const [
+          ('en', AppLanguage.english),
+          ('hi', AppLanguage.hindi),
+          ('kn', AppLanguage.kannada),
+          ('ta', AppLanguage.tamil),
+          ('te', AppLanguage.telugu),
+        ]) {
+          final value = names[locale];
+          if (value is String && value.trim().isNotEmpty) {
+            localized[language] = value.trim();
+          }
+        }
+        if (localized.isNotEmpty) translations[id] = localized;
+      }
+      Skill.applyServerLabels(translations);
+    }
     return [for (final id in ids) ?_skill(id)];
   }
 
@@ -240,7 +278,8 @@ class HttpWorkerDirectory implements WorkerDirectory {
     final next = body['nextCursor'];
     return WorkerPage([
       for (final json in body['workers'] as List)
-        if (json is Map<String, Object?>) ?parseWorker(json),
+        if (json is Map<String, Object?>)
+          ?parseWorker(json, resolve: client.absoluteUrl),
     ], nextCursor: next is String && next.isNotEmpty ? next : null);
   }
 
@@ -252,7 +291,11 @@ class HttpWorkerDirectory implements WorkerDirectory {
   }
 
   /// Null when the entry is unusable; one bad entry never fails the page.
-  static AvailableWorker? parseWorker(Map<String, Object?> json) {
+  /// [resolve] turns the server's own `/photos/...` path into a full URL.
+  static AvailableWorker? parseWorker(
+    Map<String, Object?> json, {
+    String Function(String path)? resolve,
+  }) {
     final id = json['id'];
     final name = json['name'];
     final distance = json['distanceKm'];
@@ -266,15 +309,19 @@ class HttpWorkerDirectory implements WorkerDirectory {
     final lat = pos is Map ? pos['latitude'] : null;
     final lng = pos is Map ? pos['longitude'] : null;
     final avatar = json['avatarUrl'];
+    final photo = json['photoUrl'];
+    final avatarUrl = avatar is String && avatar.startsWith('https://')
+        ? avatar
+        : photo is String && photo.startsWith('/photos/') && resolve != null
+        ? resolve(photo)
+        : null;
     return AvailableWorker(
       id: id,
       name: name,
       skill: skills.first,
       otherSkills: skills.skip(1).toList(),
       distanceKm: distance.toDouble(),
-      avatarUrl: avatar is String && avatar.startsWith('https://')
-          ? avatar
-          : null,
+      avatarUrl: avatarUrl,
       availableToday: json['availableToday'] != false,
       allowContact: json['allowContact'] != false,
       approximatePosition: lat is num && lng is num

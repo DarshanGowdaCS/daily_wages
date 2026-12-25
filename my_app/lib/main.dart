@@ -2,13 +2,17 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_scroll_behavior.dart';
 import 'app_state.dart';
+import 'auth_api.dart';
+import 'account_api.dart';
 import 'http_backend.dart';
-import 'screens/role_page.dart';
+import 'screens/language_page.dart';
 import 'screens/session.dart';
 import 'search_map.dart';
 import 'search_map_tiles.dart';
+import 'secure_token_store.dart';
 import 'session_store.dart';
 import 'theme.dart';
+import 'worker_api.dart';
 
 /// Set with `--dart-define=API_BASE_URL=https://api.example.com`; empty keeps
 /// the demo data.
@@ -27,13 +31,29 @@ const _tileCredit = String.fromEnvironment(
 );
 
 AppState _backedState() {
-  // No login talks to the backend yet, so only the dev token can be sent.
+  // A dev token talks to the in-memory reference server; without one the user
+  // signs in with a code sent to their phone and the tokens stay in secure
+  // storage.
+  AuthApi? authApi;
+  SessionTokens? tokens;
+  if (_devToken.isEmpty) {
+    authApi = HttpAuthApi(
+      BackendClient(baseUrl: _backendUrl, bearerToken: () async => null),
+    );
+    tokens = SessionTokens(store: SecureTokenStore(), auth: authApi);
+  }
   final client = BackendClient(
     baseUrl: _backendUrl,
-    bearerToken: () async => _devToken.isEmpty ? null : _devToken,
+    bearerToken: tokens?.bearerToken ?? () async => _devToken,
   );
   return AppState(
     store: PrefsSessionStore(),
+    authApi: authApi,
+    tokens: tokens,
+    workerApi: HttpWorkerApi(client),
+    accountApi: tokens == null
+        ? const UnavailableAccountApi()
+        : HttpAccountApi(client, tokens),
     workerDirectory: HttpWorkerDirectory(client),
     contactAccess: HttpContactAccessService(client),
     requestApi: HttpRequestApi(client),
@@ -70,9 +90,11 @@ class _KaamNowAppState extends State<KaamNowApp> {
   late final _state = widget.state ?? AppState();
 
   // A saved login skips the role and OTP screens.
+  // Signed in: home (or the unfinished registration step). Signed out: the
+  // language picker on every launch, with the saved language preselected.
   late final Widget _home = _state.isSignedIn
       ? screenAfterLogin(_state)
-      : const RolePage();
+      : const LanguagePage();
 
   @override
   void dispose() {

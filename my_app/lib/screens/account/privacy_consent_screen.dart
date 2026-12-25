@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../account_api.dart';
 import '../../account_ui.dart';
 import '../../app_state.dart';
+import '../../models.dart';
 import '../../profile_widgets.dart';
 import '../../theme.dart';
 import 'delete_account_screen.dart';
@@ -85,47 +86,53 @@ class _PrivacyConsentScreenState extends State<PrivacyConsentScreen> {
           const SizedBox(height: kSpaceL),
           _InfoCard(
             title: context.tr('pc_needed_h'),
-            body: context.tr('pc_needed'),
-          ),
-          const SizedBox(height: kSpaceL),
-          _Section(
-            title: context.tr('pc_choices_h'),
-            child: Padding(
-              padding: const EdgeInsets.all(kSpaceM),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          context.tr('pc_contact_t'),
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: kText,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          context.tr('pc_contact_d'),
-                          style: const TextStyle(fontSize: 14, color: kMuted),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: kSpaceM),
-                  Semantics(
-                    label: context.tr('pc_contact_t'),
-                    child: Switch(
-                      value: app.allowContactSharing,
-                      onChanged: _busy ? null : _setContactSharing,
-                    ),
-                  ),
-                ],
-              ),
+            body: context.tr(
+              app.role == UserRole.business
+                  ? 'pc_needed_business'
+                  : 'pc_needed',
             ),
           ),
+          if (app.role == UserRole.worker) ...[
+            const SizedBox(height: kSpaceL),
+            _Section(
+              title: context.tr('pc_choices_h'),
+              child: Padding(
+                padding: const EdgeInsets.all(kSpaceM),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            context.tr('pc_contact_t'),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: kText,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            context.tr('pc_contact_d'),
+                            style: const TextStyle(fontSize: 14, color: kMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: kSpaceM),
+                    Semantics(
+                      label: context.tr('pc_contact_t'),
+                      child: Switch(
+                        value: app.allowContactSharing,
+                        onChanged: _busy ? null : _setContactSharing,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: kSpaceL),
           SettingsSection(
             title: context.tr('pc_rights_h'),

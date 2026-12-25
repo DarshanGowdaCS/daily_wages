@@ -43,9 +43,9 @@ Future<void> changeProfilePhoto(BuildContext context) async {
   if (action == null || !context.mounted) return;
   switch (action) {
     case _PhotoAction.camera:
-      await _pickAndPreview(context, PhotoSource.camera);
+      await pickAndPreviewPhoto(context, PhotoSource.camera);
     case _PhotoAction.gallery:
-      await _pickAndPreview(context, PhotoSource.gallery);
+      await pickAndPreviewPhoto(context, PhotoSource.gallery);
     case _PhotoAction.remove:
       await _remove(context);
   }
@@ -82,19 +82,26 @@ class _SheetOption extends StatelessWidget {
   }
 }
 
-Future<void> _pickAndPreview(BuildContext context, PhotoSource source) async {
+/// Picks a picture, previews it and uploads it on Save. Returns true once the
+/// server has stored it. Permission denial and bad files show their own
+/// message and return false, so callers can offer another way.
+Future<bool> pickAndPreviewPhoto(
+  BuildContext context,
+  PhotoSource source,
+) async {
   final messenger = ScaffoldMessenger.of(context);
   final navigator = Navigator.of(context);
   final tr = context.tr;
   try {
     final photo = await photoPicker.pick(source);
-    if (photo == null || !context.mounted) return;
+    if (photo == null || !context.mounted) return false;
     final saved = await navigator.push<bool>(
       MaterialPageRoute<bool>(builder: (_) => PhotoPreviewScreen(photo: photo)),
     );
     if (saved == true) _snack(messenger, tr('photo_updated'));
+    return saved == true;
   } on PhotoPermissionDenied {
-    if (!context.mounted) return;
+    if (!context.mounted) return false;
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -114,10 +121,13 @@ Future<void> _pickAndPreview(BuildContext context, PhotoSource source) async {
         ],
       ),
     );
+    return false;
   } on PhotoInvalid {
     _snack(messenger, tr('photo_bad'));
+    return false;
   } on Object {
     _snack(messenger, tr('err_generic'));
+    return false;
   }
 }
 

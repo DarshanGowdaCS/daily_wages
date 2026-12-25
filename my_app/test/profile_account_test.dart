@@ -11,6 +11,7 @@ import 'package:my_app/models.dart';
 import 'package:my_app/photo_picker.dart';
 import 'package:my_app/profile_widgets.dart';
 import 'package:my_app/session_store.dart';
+import 'package:my_app/subscription_api.dart';
 
 const _unavailable =
     'This service is not available yet. Please try again later.';
@@ -123,26 +124,53 @@ class _Picker extends PhotoPicker {
   }
 }
 
+class _Subscription extends DemoSubscriptionApi {
+  bool fail = false;
+  int calls = 0;
+  SubscriptionInfo info = SubscriptionInfo.none;
+
+  @override
+  Future<SubscriptionInfo> status() async {
+    calls++;
+    if (fail) throw const AccountApiException(AccountError.network);
+    return info;
+  }
+}
+
 late _Api _api;
 late _Picker _picker;
 late MemorySessionStore _store;
 late AppState _state;
 
-Future<void> _open(WidgetTester tester) async {
+Future<void> _open(
+  WidgetTester tester, {
+  UserRole role = UserRole.worker,
+  SubscriptionApi? subscriptionApi,
+}) async {
   _api = _Api();
   _picker = _Picker();
   photoPicker = _picker;
   _store = MemorySessionStore();
-  _state = AppState(store: _store, accountApi: _api)
-    ..signIn('+91 9876543210')
-    ..setRole(UserRole.worker)
-    ..setLanguage(AppLanguage.english);
+  _state =
+      AppState(
+          store: _store,
+          accountApi: _api,
+          subscriptionApi: subscriptionApi,
+        )
+        ..signIn('+91 9876543210')
+        ..setRole(role)
+        ..setLanguage(AppLanguage.english);
+  if (role == UserRole.business) _state.locationOffered = true;
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 2.5;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(KaamNowApp(state: _state));
   await tester.pumpAndSettle();
-  await tester.tap(find.byIcon(Icons.account_circle));
+  await tester.tap(
+    find.byIcon(
+      role == UserRole.business ? Icons.business : Icons.account_circle,
+    ),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -166,6 +194,153 @@ Future<void> _close(WidgetTester tester) async {
 }
 
 void main() {
+  group('business profile', () {
+    testWidgets('loads plan and contact entitlement from the API', (
+      tester,
+    ) async {
+      final api = _Subscription()
+        ..info = SubscriptionInfo(
+          SubscriptionState.active,
+          planName: 'Enterprise',
+          expiresAt: DateTime(2030, 1, 1),
+          contactsRemaining: 7,
+        );
+      await _open(tester, role: UserRole.business, subscriptionApi: api);
+      expect(api.calls, greaterThan(0));
+      expect(find.text('Enterprise'), findsOneWidget);
+      expect(find.textContaining('Valid until'), findsOneWidget);
+      expect(find.text('7 contacts left'), findsOneWidget);
+      expect(find.text('Subscription Plans'), findsOneWidget);
+    });
+
+    testWidgets('reports a subscription load error and retries', (
+      tester,
+    ) async {
+      final api = _Subscription()..fail = true;
+      await _open(tester, role: UserRole.business, subscriptionApi: api);
+      expect(find.text('Unable to load subscription'), findsOneWidget);
+      expect(find.text('No active subscription'), findsNothing);
+      api.fail = false;
+      await _tapVisible(tester, find.text('Unable to load subscription'));
+      expect(find.text('No active subscription'), findsOneWidget);
+    });
+
+    testWidgets('shows unlimited contacts when the API has no limit', (
+      tester,
+    ) async {
+      final api = _Subscription()
+        ..info = const SubscriptionInfo(SubscriptionState.active);
+      await _open(tester, role: UserRole.business, subscriptionApi: api);
+      expect(find.text('Unlimited worker contacts'), findsOneWidget);
+    });
+
+    testWidgets('privacy does not offer worker contact sharing', (
+      tester,
+    ) async {
+      await _open(tester, role: UserRole.business);
+      await _tapVisible(tester, find.text('Manage Privacy & Consent'));
+      expect(find.byType(Switch), findsNothing);
+      expect(find.text('Privacy Policy'), findsOneWidget);
+    });
+
+    testWidgets('uses the common header and account settings', (tester) async {
+      await _open(tester, role: UserRole.business);
+
+      final header = tester.widget<ProfileHeader>(find.byType(ProfileHeader));
+      expect(header.name, _state.businessName);
+      expect(header.phone, _state.phone);
+      expect(header.onEditPhoto, isNotNull);
+      expect(header.onEditProfile, isNotNull);
+      expect(find.byType(SettingsSection), findsWidgets);
+      for (final label in [
+        'Edit Profile',
+        'Change Mobile Number',
+        'Change Language',
+        'Privacy Policy',
+        'Manage Privacy & Consent',
+        'Delete Account',
+        'Help & Support',
+        'Logout',
+      ]) {
+        expect(find.text(label), findsWidgets, reason: label);
+      }
+      expect(find.text('🚪 LOG OUT'), findsNothing);
+    });
+
+    testWidgets('changes the phone only after both verifications', (
+      tester,
+    ) async {
+      await _open(tester, role: UserRole.business);
+      _api.phoneOk = true;
+      await _tapVisible(tester, find.text('Change Mobile Number'));
+      await tester.enterText(find.byType(TextField), '9123456780');
+      await tester.pump();
+      await tester.tap(find.text('Send code'));
+      await tester.pumpAndSettle();
+      expect(find.text('Verify your current number'), findsOneWidget);
+
+      await _enterCode(tester, '1234');
+      expect(find.text('Verify your new number'), findsOneWidget);
+      expect(_state.phone, '+91 9876543210');
+      await _enterCode(tester, '1234');
+      expect(_state.phone, contains('9123456780'));
+      expect(_api.codes, ['1234', '1234']);
+      expect(find.text('Your mobile number has been updated.'), findsOneWidget);
+      await _close(tester);
+    });
+
+    testWidgets('saves the selected language', (tester) async {
+      await _open(tester, role: UserRole.business);
+      await _tapVisible(tester, find.text('Change Language'));
+      await tester.tap(find.text('हिन्दी'));
+      await tester.pumpAndSettle();
+      expect(_state.language, AppLanguage.hindi);
+
+      final restored = AppState(store: _store);
+      await restored.restore();
+      expect(restored.language, AppLanguage.hindi);
+    });
+
+    testWidgets('uploads a profile picture through the shared avatar', (
+      tester,
+    ) async {
+      await _open(tester, role: UserRole.business);
+      _api.uploadOk = true;
+      await tester.tap(find.byType(ProfileAvatar).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Choose from gallery'));
+      await tester.pumpAndSettle();
+      expect(find.text('Preview'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(_state.avatarUrl, 'https://example.test/me.png');
+      expect(find.text('Profile picture updated'), findsOneWidget);
+    });
+
+    testWidgets('lists business data affected by deletion', (tester) async {
+      await _open(tester, role: UserRole.business);
+      await _tapVisible(tester, find.text('Delete Account'));
+      expect(find.text('Data that will be affected'), findsOneWidget);
+      expect(find.text('Profile picture'), findsOneWidget);
+      expect(find.text('Subscription details'), findsOneWidget);
+      expect(find.text('Selected skills'), findsNothing);
+      expect(find.text('Availability information'), findsNothing);
+      expect(_state.isSignedIn, isTrue);
+    });
+
+    testWidgets('discloses subscription cancellation and refunds', (
+      tester,
+    ) async {
+      await _open(tester, role: UserRole.business);
+      await _tapVisible(tester, find.text('Delete Account'));
+      expect(
+        find.textContaining('Subscription cancellation and refunds'),
+        findsOneWidget,
+      );
+      expect(_state.isSignedIn, isTrue);
+    });
+  });
+
   group('change mobile number', () {
     testWidgets('verifies both numbers before the phone changes', (
       tester,
@@ -243,7 +418,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Send code'));
       await tester.pumpAndSettle();
-      expect(find.text('I WANT WORK'), findsOneWidget);
+      expect(find.text('I Want to Work'), findsOneWidget);
       expect(_state.isSignedIn, isFalse);
     });
   });
@@ -292,7 +467,7 @@ void main() {
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
       expect(_state.isSignedIn, isFalse);
-      expect(find.text('I WANT WORK'), findsOneWidget);
+      expect(find.text('I Want to Work'), findsOneWidget);
     });
 
     testWidgets('a completed deletion is confirmed only when reported', (
@@ -352,7 +527,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(_api.signOutCalls, 1);
-      expect(find.text('I WANT WORK'), findsOneWidget);
+      expect(find.text('I Want to Work'), findsOneWidget);
       expect(_state.isSignedIn, isFalse);
       expect(_state.avatarUrl, isNull);
       expect(_state.phone, isEmpty);

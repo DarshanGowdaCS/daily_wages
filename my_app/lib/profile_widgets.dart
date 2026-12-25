@@ -28,6 +28,13 @@ class ProfileAvatar extends StatelessWidget {
         height: size,
         child: url == null
             ? _fallback()
+            : url.startsWith('data:')
+            ? Image.memory(
+                UriData.parse(url).contentAsBytes(),
+                fit: BoxFit.cover,
+                cacheWidth: decodeWidth,
+                errorBuilder: (_, _, _) => _fallback(),
+              )
             : Image.network(
                 url,
                 fit: BoxFit.cover,
