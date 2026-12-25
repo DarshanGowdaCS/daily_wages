@@ -50,3 +50,17 @@ Legend: IMPLEMENTED (works end to end against persistent data), PARTIALLY IMPLEM
 | Audit logs | IMPLEMENTED | `/audit-logs`, append-only trigger | |
 | Workers, Business users, Subscriptions, Payments, App configuration, Admin management | NOT IMPLEMENTED | `records-page.ts` calls endpoints that return 404 and shows an error state | B5 |
 | Settings | NOT IMPLEMENTED | no handler | |
+
+## Update (2026-12-25)
+
+This file's tables were written on 2026-12-24 and are partly out of date. Changes since then, each covered by automated tests only (no device verification):
+
+| Area | Status | Notes |
+|---|---|---|
+| Demo registration (name and photo steps) | IMPLEMENTED (demo mode, local state) | `demo_registration_test.dart` |
+| Location prompt | MOVED to Worker Home after registration, with retry banner | `worker_location_banner.dart`; not verified on a device |
+| Android SMS autofill | IMPLEMENTED (Dart and server hash support) | Needs the app hash in the DLT template; not verified with a real SMS |
+| Profile photo cropping | IMPLEMENTED (client) | `photo_picker.dart`; not verified on a device |
+| Country codes | India (+91) only, by decision | |
+| Store receipt verification | INTERFACE ONLY, disabled by default | `POST /subscription/purchases/:id/store-receipt` returns 501; no provider |
+| Plan administration (Angular) | IMPLEMENTED (create and edit) | `management/plans-page.*`; applies to new purchases only |

@@ -6,6 +6,7 @@ import { DashboardPage } from './dashboard/dashboard-page';
 import { AccessDeniedPage } from './layout/access-denied-page';
 import { AdminShell } from './layout/admin-shell';
 import { RecordsPage } from './management/records-page';
+import { PlansPage } from './management/plans-page';
 import { SkillsPage } from './management/skills-page';
 
 const options = (values: string[]) =>
@@ -145,24 +146,9 @@ export const routes: Routes = [
       },
       {
         path: 'plans',
-        component: RecordsPage,
+        component: PlansPage,
         canActivate: [permissionGuard],
-        data: {
-          permission: 'subscriptions.read',
-          resource: resource(
-            'Subscription plans',
-            'plans',
-            'Plans offered to business users. Changes apply to new purchases only.',
-            [
-              ['name', 'Plan'],
-              ['priceInr', 'Price (INR)'],
-              ['durationDays', 'Days'],
-              ['contactLimit', 'Contact limit'],
-              ['recommended', 'Recommended'],
-              ['isActive', 'Active'],
-            ],
-          ),
-        },
+        data: { permission: 'subscriptions.read' },
         title: 'Plans · KaamNow Control',
       },
       {

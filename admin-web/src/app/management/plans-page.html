@@ -1,0 +1,214 @@
+<section class="skills-page">
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow">OPERATIONS · SUBSCRIPTIONS</div>
+      <h1>Subscription plans</h1>
+      <p>Plans offered to business users. Changes apply to new purchases only.</p>
+    </div>
+    <div class="heading-actions">
+      <button class="refresh" (click)="load()" [disabled]="loading()" aria-label="Refresh plans">
+        <ng-icon name="lucideRefreshCw" size="15" />
+      </button>
+      @if (canWrite()) {
+        <button class="primary" (click)="openCreate()">
+          <ng-icon name="lucidePlus" size="16" /> Add plan
+        </button>
+      }
+    </div>
+  </div>
+  @if (notice()) {
+    <div class="notice success" role="status">
+      <ng-icon name="lucideCheck" size="16" /><span>{{ notice() }}</span
+      ><button (click)="dismissNotice()" aria-label="Dismiss notification">
+        <ng-icon name="lucideX" size="15" />
+      </button>
+    </div>
+  }
+  <section class="catalog-card">
+    @if (loading()) {
+      <div class="loading-list">
+        <span></span><span></span><span></span><span></span><span></span>
+      </div>
+    } @else if (error() && !modalOpen()) {
+      <div class="state" role="alert">
+        <ng-icon name="lucideAlertCircle" size="22" />
+        <h2>Plans unavailable</h2>
+        <p>{{ error() }}</p>
+        <button (click)="load()">Try again</button>
+      </div>
+    } @else if (result(); as page) {
+      @if (!page.items.length) {
+        <div class="state">
+          <h2>No plans yet</h2>
+          <p>Add a plan so businesses can subscribe.</p>
+        </div>
+      } @else {
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">PLAN</th>
+                <th scope="col">PRICE (INR)</th>
+                <th scope="col">DAYS</th>
+                <th scope="col">CONTACT LIMIT</th>
+                <th scope="col">RECOMMENDED</th>
+                <th scope="col">STATUS</th>
+                <th scope="col">ORDER</th>
+                @if (canWrite()) {
+                  <th scope="col"><span class="visually-hidden">Actions</span></th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (plan of page.items; track plan.id) {
+                <tr>
+                  <td>
+                    <div class="skill-name">
+                      <b>{{ plan.name }}</b><small>{{ plan.id }}</small>
+                    </div>
+                  </td>
+                  <td>{{ plan.priceInr }}</td>
+                  <td>{{ plan.durationDays }}</td>
+                  <td>{{ plan.contactLimit ?? 'Unlimited' }}</td>
+                  <td>{{ plan.recommended ? 'Yes' : 'No' }}</td>
+                  <td>
+                    <span [class]="plan.isActive ? 'status active' : 'status inactive'">{{
+                      plan.isActive ? 'Active' : 'Inactive'
+                    }}</span>
+                  </td>
+                  <td>{{ plan.displayOrder }}</td>
+                  @if (canWrite()) {
+                    <td><button class="edit" (click)="openEdit(plan)">Edit</button></td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
+  </section>
+
+  @if (modalOpen()) {
+    <div
+      class="modal-backdrop"
+      role="presentation"
+      (click)="$event.target === $event.currentTarget && !saving() && modalOpen.set(false)"
+    >
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="plan-dialog-title">
+        <div class="modal-head">
+          <div>
+            <div class="eyebrow">SUBSCRIPTION PLAN</div>
+            <h2 id="plan-dialog-title">{{ editing() ? 'Edit plan' : 'Add plan' }}</h2>
+          </div>
+          <button
+            class="close"
+            aria-label="Close"
+            (click)="modalOpen.set(false)"
+            [disabled]="saving()"
+          >
+            <ng-icon name="lucideX" size="18" />
+          </button>
+        </div>
+        @if (error()) {
+          <div class="notice error" role="alert">
+            <ng-icon name="lucideAlertCircle" size="16" />{{ error() }}
+          </div>
+        }
+        <form #planForm="ngForm" (ngSubmit)="save()" class="skill-form">
+          <div class="field-grid">
+            <label
+              >Plan ID
+              <input
+                name="id"
+                [(ngModel)]="id"
+                required
+                minlength="2"
+                maxlength="40"
+                pattern="[a-z][a-z0-9_]+"
+                [readonly]="editing()"
+                placeholder="e.g. monthly" /></label
+            ><label
+              >Name
+              <input
+                name="name"
+                [(ngModel)]="name"
+                required
+                maxlength="80"
+                placeholder="Monthly" /></label
+            ><label
+              >Price (INR)
+              <input
+                name="priceInr"
+                type="number"
+                min="0"
+                max="1000000"
+                step="1"
+                [(ngModel)]="priceInr"
+                required /></label
+            ><label
+              >Duration (days)
+              <input
+                name="durationDays"
+                type="number"
+                min="1"
+                max="3660"
+                step="1"
+                [(ngModel)]="durationDays"
+                required /></label
+            ><label
+              >Contact limit (empty for unlimited)
+              <input
+                name="contactLimit"
+                type="number"
+                min="1"
+                max="100000"
+                step="1"
+                [(ngModel)]="contactLimit" /></label
+            ><label
+              >Display order
+              <input
+                name="displayOrder"
+                type="number"
+                min="0"
+                max="9999"
+                step="1"
+                [(ngModel)]="displayOrder"
+                required
+            /></label>
+          </div>
+          <div class="translations-heading"><b>Benefits</b><span>One per line, up to 10</span></div>
+          <textarea
+            name="benefits"
+            class="benefits"
+            rows="4"
+            [(ngModel)]="benefits"
+            aria-label="Benefits"
+          ></textarea>
+          <label class="active-check"
+            ><input type="checkbox" name="recommended" [(ngModel)]="recommended" /> Recommended
+            (only one plan can be recommended)</label
+          >
+          @if (editing()) {
+            <label class="active-check"
+              ><input type="checkbox" name="isActive" [(ngModel)]="isActive" /> Offered to new
+              purchases</label
+            >
+          }
+          <div class="modal-actions">
+            <button
+              type="button"
+              class="cancel"
+              (click)="modalOpen.set(false)"
+              [disabled]="saving()"
+            >
+              Cancel</button
+            ><button type="submit" class="primary" [disabled]="planForm.invalid || saving()">
+              {{ saving() ? 'Saving…' : editing() ? 'Save changes' : 'Create plan' }}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  }
+</section>

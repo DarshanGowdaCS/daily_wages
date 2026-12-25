@@ -49,3 +49,9 @@ Source: `server/server.js`, `server/admin/api.js`. Auth column: "dev token" = `A
 - Mobile errors are `{ "error": "<string>" }`; admin errors are `{ "error": { code, message, correlationId } }`. Inconsistent, but changing the mobile shape would break the shipped app, so leave it.
 - No API versioning on mobile routes.
 - No `/health` endpoint on either API.
+
+## Update (2026-12-25)
+
+- `POST /subscription/purchases/:id/store-receipt` (mobile, authenticated): 501 when store billing is not configured (default), 404 unknown purchase, 409 not pending, 400 invalid body, 502 provider error, 402 receipt invalid, 409 receipt already used, 200 when the provider confirms.
+- `POST /api/admin/v1/plans` and `PATCH /api/admin/v1/plans/:id` are used by the Angular plans page.
+- Server option `OTP_APP_HASH` appends the Android SMS Retriever app hash to OTP messages.

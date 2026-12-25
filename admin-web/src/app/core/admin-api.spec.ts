@@ -68,4 +68,29 @@ describe('AdminApi', () => {
     expect(req.request.body).toEqual({ isActive: false });
     req.flush({ id: 'electrician', isActive: false });
   });
+
+  it('creates and updates plans through the plans endpoints', () => {
+    api
+      .createPlan({
+        id: 'monthly',
+        name: 'Monthly',
+        priceInr: 199,
+        durationDays: 30,
+        contactLimit: null,
+        benefits: ['Call any worker'],
+        recommended: false,
+        displayOrder: 10,
+      })
+      .subscribe();
+    const create = http.expectOne('/api/admin/v1/plans');
+    expect(create.request.method).toBe('POST');
+    expect(create.request.withCredentials).toBe(true);
+    create.flush({ id: 'monthly' });
+
+    api.updatePlan('monthly', { priceInr: 249 }).subscribe();
+    const update = http.expectOne('/api/admin/v1/plans/monthly');
+    expect(update.request.method).toBe('PATCH');
+    expect(update.request.body).toEqual({ priceInr: 249 });
+    update.flush({ id: 'monthly' });
+  });
 });

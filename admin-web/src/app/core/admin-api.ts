@@ -62,6 +62,21 @@ export interface AdminSkill {
   updatedAt?: string;
 }
 
+export interface AdminPlan {
+  id: string;
+  name: string;
+  priceInr: number;
+  durationDays: number;
+  contactLimit: number | null;
+  benefits: string[];
+  recommended: boolean;
+  isActive: boolean;
+  displayOrder: number;
+  updatedAt?: string;
+}
+
+export type AdminPlanChanges = Partial<Omit<AdminPlan, 'id' | 'updatedAt'>>;
+
 const API = '/api/admin/v1';
 
 @Injectable({ providedIn: 'root' })
@@ -140,6 +155,28 @@ export class AdminApi {
     value: Partial<Pick<AdminSkill, 'names' | 'category' | 'displayOrder' | 'isActive'>>,
   ): Observable<AdminSkill> {
     return this.http.patch<AdminSkill>(`${API}/skills/${encodeURIComponent(id)}`, value, {
+      withCredentials: true,
+    });
+  }
+
+  createPlan(
+    value: Pick<
+      AdminPlan,
+      | 'id'
+      | 'name'
+      | 'priceInr'
+      | 'durationDays'
+      | 'contactLimit'
+      | 'benefits'
+      | 'recommended'
+      | 'displayOrder'
+    >,
+  ): Observable<AdminPlan> {
+    return this.http.post<AdminPlan>(`${API}/plans`, value, { withCredentials: true });
+  }
+
+  updatePlan(id: string, value: AdminPlanChanges): Observable<AdminPlan> {
+    return this.http.patch<AdminPlan>(`${API}/plans/${encodeURIComponent(id)}`, value, {
       withCredentials: true,
     });
   }
