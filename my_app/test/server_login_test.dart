@@ -11,6 +11,8 @@ import 'package:my_app/models.dart';
 import 'package:my_app/session_store.dart';
 import 'package:my_app/worker_api.dart';
 
+import 'login_helpers.dart';
+
 class _Location extends LocationAccess {
   @override
   Future<bool> hasPermission() async => true;
@@ -40,6 +42,8 @@ class _FakeAuth implements AuthApi {
   final requested = <String>[];
   final verified = <String>[];
   String? language;
+  // An existing worker has a name; a new one does not.
+  String userName = 'Ravi';
   Object? verifyError;
   AuthTokens? refreshTo;
   var refreshCalls = 0;
@@ -70,7 +74,7 @@ class _FakeAuth implements AuthApi {
       tokens: _tokens('a1'),
       role: UserRole.worker,
       nationalNumber: '9876543210',
-      name: '',
+      name: userName,
     );
   }
 
@@ -138,13 +142,10 @@ void main() {
       await state.restore();
       await tester.pumpWidget(KaamNowApp(state: state));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('I WANT WORK'));
+      await tapContinue(tester);
+      await tester.tap(find.text('I Want to Work'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).first, '9876543210');
-      await tester.pump();
-      await tester.pump();
-      await tester.tap(find.text('📩 SEND OTP'));
-      await tester.pumpAndSettle();
+      await submitPhone(tester);
     }
 
     testWidgets('asks the server for a 6-digit code and signs in', (
@@ -154,16 +155,11 @@ void main() {
       expect(auth.requested, ['9876543210:worker']);
 
       // Four digits are not enough when the server sends six.
-      await tester.enterText(find.byKey(const Key('otp_field')), '4725');
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('✔ CONTINUE'));
-      await tester.pumpAndSettle();
+      await submitCode(tester, '4725');
       expect(auth.verified, isEmpty);
 
-      await tester.enterText(find.byKey(const Key('otp_field')), '472581');
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('✔ CONTINUE'));
-      await tester.pumpAndSettle();
+      // The sixth digit submits by itself; there is nothing to press.
+      await submitCode(tester, '472581');
 
       expect(auth.verified, ['472581']);
       expect(state.phone, '+91 9876543210');
@@ -176,6 +172,10 @@ void main() {
       expect(state.available, isTrue);
       expect(state.allowContactSharing, isTrue);
       expect(worker.published, [(12.9716, 77.5946)]);
+      // An existing worker goes straight to the worker home.
+      expect(state.onboarding, isNull);
+      expect(find.text('Available for Work'), findsOneWidget);
+      expect(find.text("What's Your Name?"), findsNothing);
     });
 
     testWidgets('a wrong code shows an error and does not sign in', (
@@ -183,23 +183,20 @@ void main() {
     ) async {
       await start(tester);
       auth.verifyError = const AccountApiException(AccountError.invalidOtp);
-      await tester.enterText(find.byKey(const Key('otp_field')), '111111');
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('✔ CONTINUE'));
-      await tester.pumpAndSettle();
+      await submitCode(tester, '111111');
 
+      // Submitted once, not repeatedly.
+      expect(auth.verified, ['111111']);
       expect(state.isSignedIn, isFalse);
       expect(await state.tokens!.hasSession, isFalse);
+      expect(find.byKey(const Key('otp_field')), findsOneWidget);
     });
 
     testWidgets('name and contact choice are sent to the server', (
       tester,
     ) async {
       await start(tester);
-      await tester.enterText(find.byKey(const Key('otp_field')), '472581');
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('✔ CONTINUE'));
-      await tester.pumpAndSettle();
+      await submitCode(tester, '472581');
 
       state.setWorkerName('Ravi K');
       state.setAllowContactSharing(false);
@@ -209,10 +206,7 @@ void main() {
 
     testWidgets('sign-out forgets the tokens', (tester) async {
       await start(tester);
-      await tester.enterText(find.byKey(const Key('otp_field')), '472581');
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('✔ CONTINUE'));
-      await tester.pumpAndSettle();
+      await submitCode(tester, '472581');
 
       state.signOut();
       await tester.pump();

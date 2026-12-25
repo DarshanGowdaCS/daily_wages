@@ -6,6 +6,8 @@ import 'package:my_app/contact_access.dart';
 import 'package:my_app/location_gate.dart';
 import 'package:my_app/main.dart';
 
+import 'login_helpers.dart';
+
 class _FakeLocation extends LocationAccess {
   @override
   Future<bool> hasPermission() async => true;
@@ -57,28 +59,8 @@ Future<void> _openApp(WidgetTester tester) async {
   await tester.pumpWidget(const KaamNowApp());
 }
 
-Future<void> _login(
-  WidgetTester tester,
-  String roleLabel, {
-  bool pickLanguage = true,
-}) async {
-  await tester.tap(find.text(roleLabel));
-  await tester.pumpAndSettle();
-
-  await tester.enterText(find.byType(TextField).first, '9876543210');
-  await tester.pump();
-  await tester.pump();
-  await tester.tap(find.text('📩 SEND OTP'));
-  await tester.pumpAndSettle();
-  await tester.enterText(find.byKey(const Key('otp_field')), '4725');
-  await tester.pumpAndSettle();
-  await tester.tap(find.text('✔ CONTINUE'));
-  await tester.pumpAndSettle();
-  if (pickLanguage) {
-    await tester.tap(find.text('English'));
-    await tester.pumpAndSettle();
-  }
-}
+Future<void> _login(WidgetTester tester, String roleLabel) =>
+    loginFlow(tester, roleLabel);
 
 Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
   // Long lists build lazily, so bring the item into the tree first.
@@ -96,18 +78,16 @@ Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
-  testWidgets('Role and OTP login lead to the language picker, then home', (
+  testWidgets('Language, role and OTP login lead straight to home', (
     tester,
   ) async {
     await _openApp(tester);
-    expect(find.text('I WANT WORK'), findsOneWidget);
-
-    await _login(tester, 'I WANT WORK', pickLanguage: false);
+    expect(find.text('Choose your language'), findsOneWidget);
     expect(find.text('हिन्दी'), findsOneWidget);
-    expect(find.text('English'), findsOneWidget);
 
-    await tester.tap(find.text('English'));
-    await tester.pumpAndSettle();
+    await _login(tester, 'I Want to Work');
+    // No second language prompt after sign-in.
+    expect(find.text('Choose your language'), findsNothing);
     expect(find.text('Available for Work'), findsOneWidget);
     expect(find.text('My Skills'), findsOneWidget);
   });
@@ -116,7 +96,7 @@ void main() {
     tester,
   ) async {
     await _openApp(tester);
-    await _login(tester, 'I WANT WORK');
+    await _login(tester, 'I Want to Work');
 
     expect(find.text('Available for Work'), findsOneWidget);
     for (final label in ['Home', 'Profile']) {
@@ -148,7 +128,7 @@ void main() {
     tester,
   ) async {
     await _openApp(tester);
-    await _login(tester, 'I WANT WORK');
+    await _login(tester, 'I Want to Work');
 
     await tester.tap(find.byIcon(Icons.account_circle));
     await tester.pumpAndSettle();
@@ -168,7 +148,7 @@ void main() {
     tester,
   ) async {
     await _openApp(tester);
-    await _login(tester, 'I NEED WORKERS');
+    await _login(tester, 'I Need Workers');
     await tester.tap(find.byIcon(Icons.business));
     await tester.pumpAndSettle();
 
@@ -195,25 +175,25 @@ void main() {
   testWidgets('Login asks the user to switch location on', (tester) async {
     await _openApp(tester);
     _location.serviceOn = false;
-    await _login(tester, 'I WANT WORK', pickLanguage: false);
+    await loginFlow(tester, 'I Want to Work', stopAtPhone: true);
     expect(find.text('📍 Turn on location'), findsOneWidget);
-    expect(find.text('English'), findsNothing);
+    expect(find.byKey(const Key('otp_field')), findsNothing);
 
     _location.serviceOn = true;
     await tester.tap(find.text("I'VE DONE IT"));
     await tester.pumpAndSettle();
-    expect(find.text('English'), findsOneWidget);
+    expect(find.byKey(const Key('otp_field')), findsOneWidget);
   });
 
   testWidgets('Business can log out from the profile', (tester) async {
     await _openApp(tester);
-    await _login(tester, 'I NEED WORKERS');
+    await _login(tester, 'I Need Workers');
     await tester.tap(find.byIcon(Icons.business));
     await tester.pumpAndSettle();
 
     await _tapVisible(tester, find.text('Logout'));
     await tester.tap(find.text('Logout').last);
     await tester.pumpAndSettle();
-    expect(find.text('I NEED WORKERS'), findsOneWidget);
+    expect(find.text('I Need Workers'), findsOneWidget);
   });
 }

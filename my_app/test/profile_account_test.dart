@@ -418,7 +418,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Send code'));
       await tester.pumpAndSettle();
-      expect(find.text('I WANT WORK'), findsOneWidget);
+      expect(find.text('I Want to Work'), findsOneWidget);
       expect(_state.isSignedIn, isFalse);
     });
   });
@@ -467,7 +467,7 @@ void main() {
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
       expect(_state.isSignedIn, isFalse);
-      expect(find.text('I WANT WORK'), findsOneWidget);
+      expect(find.text('I Want to Work'), findsOneWidget);
     });
 
     testWidgets('a completed deletion is confirmed only when reported', (
@@ -527,7 +527,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(_api.signOutCalls, 1);
-      expect(find.text('I WANT WORK'), findsOneWidget);
+      expect(find.text('I Want to Work'), findsOneWidget);
       expect(_state.isSignedIn, isFalse);
       expect(_state.avatarUrl, isNull);
       expect(_state.phone, isEmpty);

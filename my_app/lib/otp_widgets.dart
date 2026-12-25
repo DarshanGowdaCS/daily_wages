@@ -89,11 +89,18 @@ class OtpPanel extends StatefulWidget {
     required this.challenge,
     required this.onVerify,
     required this.onResend,
+    this.autoSubmit = false,
+    this.autofocus = false,
   });
 
   final String title;
   final OtpChallenge challenge;
 
+  /// Verify as soon as the last digit is in, without pressing the button.
+  final bool autoSubmit;
+
+  /// Open the keyboard when the panel appears.
+  final bool autofocus;
   /// Throws [AccountApiException] when the code is rejected.
   final Future<void> Function(String otp) onVerify;
   final Future<OtpChallenge> Function(String challengeId) onResend;
@@ -116,8 +123,24 @@ class _OtpPanelState extends State<OtpPanel> {
   @override
   void initState() {
     super.initState();
-    _otp.addListener(() => setState(() {}));
+    _otp.addListener(() {
+      setState(() {});
+      // `_busy` blocks a second submit while the first one is in flight.
+      final length = context.app.otpLength;
+      if (widget.autoSubmit &&
+          _otp.text.length == length &&
+          !_busy &&
+          !_locked &&
+          !_expired) {
+        _verify();
+      }
+    });
     _start(widget.challenge);
+    if (widget.autofocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focus.requestFocus();
+      });
+    }
   }
 
   @override

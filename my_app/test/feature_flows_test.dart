@@ -12,6 +12,8 @@ import 'package:my_app/screens/account/edit_profile_screen.dart';
 import 'package:my_app/screens/account/help_support_screen.dart';
 import 'package:my_app/subscription_api.dart';
 
+import 'login_helpers.dart';
+
 class _Location extends LocationAccess {
   @override
   Future<bool> hasPermission() async => true;
@@ -41,7 +43,6 @@ class _Location extends LocationAccess {
 }
 
 late _Location _location;
-const _languageTitle = '🌐 Choose Language / भाषा चुनें';
 late AppState _state;
 DateTime _now = DateTime(2026, 1, 1, 10);
 
@@ -69,31 +70,11 @@ class _NoDialer extends PhoneDialer {
   Future<bool> dial(String number) async => true;
 }
 
-Future<void> _login(
-  WidgetTester tester,
-  String roleLabel, {
-  bool pickLanguage = true,
-}) async {
-  await tester.tap(find.text(roleLabel));
-  await tester.pumpAndSettle();
-  await tester.enterText(find.byType(TextField).first, '9876543210');
-  await tester.pump();
-  await tester.pump();
-  await tester.tap(find.text('📩 SEND OTP'));
-  await tester.pumpAndSettle();
-  await tester.enterText(find.byKey(const Key('otp_field')), '4725');
-  await tester.pumpAndSettle();
-  await tester.tap(find.text('✔ CONTINUE'));
-  await tester.pumpAndSettle();
-  if (pickLanguage) await _pickEnglish(tester);
-}
+Future<void> _login(WidgetTester tester, String roleLabel) =>
+    loginFlow(tester, roleLabel);
 
-Future<void> _pickEnglish(WidgetTester tester) async {
-  await tester.tap(find.text('English'));
-  await tester.pumpAndSettle();
-}
-
-Future<void> _loginWorker(WidgetTester tester) => _login(tester, 'I WANT WORK');
+Future<void> _loginWorker(WidgetTester tester) =>
+    _login(tester, 'I Want to Work');
 
 Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
   // Long lists build lazily, so bring the item into the tree first.
@@ -129,26 +110,27 @@ void main() {
     ) async {
       await _openApp(tester);
       _location.perm = LocationPermission.denied;
-      await _login(tester, 'I WANT WORK', pickLanguage: false);
+      await loginFlow(tester, 'I Want to Work', stopAtPhone: true);
       expect(find.text('📍 Allow location access'), findsOneWidget);
       expect(find.text('APP SETTINGS'), findsNothing);
 
       await tester.tap(find.text('CANCEL'));
       await tester.pumpAndSettle();
-      expect(find.text(_languageTitle), findsNothing);
+      // Refused: still on the number screen and no code was asked for.
+      expect(find.byKey(const Key('otp_field')), findsNothing);
+      expect(find.text('Enter Your Mobile Number'), findsOneWidget);
 
-      await tester.tap(find.text('✔ CONTINUE'));
-      await tester.pumpAndSettle();
+      await tapContinue(tester);
       _location.perm = LocationPermission.whileInUse;
       await tester.tap(find.text('ALLOW'));
       await tester.pumpAndSettle();
-      expect(find.text(_languageTitle), findsOneWidget);
+      expect(find.byKey(const Key('otp_field')), findsOneWidget);
     });
 
     testWidgets('blocked permission points to app settings', (tester) async {
       await _openApp(tester);
       _location.perm = LocationPermission.deniedForever;
-      await _login(tester, 'I WANT WORK', pickLanguage: false);
+      await loginFlow(tester, 'I Want to Work', stopAtPhone: true);
       expect(find.text('📍 Allow location access'), findsOneWidget);
 
       await tester.tap(find.text('APP SETTINGS'));
@@ -158,7 +140,7 @@ void main() {
       _location.perm = LocationPermission.always;
       await tester.tap(find.text("I'VE DONE IT"));
       await tester.pumpAndSettle();
-      await _pickEnglish(tester);
+      await submitCode(tester);
       expect(find.text('Available for Work'), findsOneWidget);
     });
 
@@ -166,12 +148,9 @@ void main() {
       await _openApp(tester);
       _location.serviceOn = false;
       _location.perm = LocationPermission.denied;
-      await _login(tester, 'I NEED WORKERS', pickLanguage: false);
+      await _login(tester, 'I Need Workers');
       expect(find.text('📍 Turn on location'), findsNothing);
       expect(find.text('📍 Allow location access'), findsNothing);
-      expect(find.text(_languageTitle), findsOneWidget);
-
-      await _pickEnglish(tester);
       expect(find.text('What work do you need?'), findsOneWidget);
     });
   });
@@ -261,7 +240,7 @@ void main() {
       expect(find.text('Log out?'), findsOneWidget);
       await tester.tap(find.text('Logout').last);
       await tester.pumpAndSettle();
-      expect(find.text('I WANT WORK'), findsOneWidget);
+      expect(find.text('I Want to Work'), findsOneWidget);
       expect(_state.phone, isEmpty);
     });
   });
@@ -269,7 +248,7 @@ void main() {
   group('business', () {
     testWidgets('name can be edited from the profile header', (tester) async {
       await _openApp(tester);
-      await _login(tester, 'I NEED WORKERS');
+      await _login(tester, 'I Need Workers');
 
       await _openTab(tester, Icons.business);
       await tester.tap(
@@ -290,7 +269,7 @@ void main() {
 
     testWidgets('help opens the support screen', (tester) async {
       await _openApp(tester);
-      await _login(tester, 'I NEED WORKERS');
+      await _login(tester, 'I Need Workers');
       await _openTab(tester, Icons.business);
       await _tapVisible(tester, find.text('Help & Support'));
       expect(find.byType(HelpSupportScreen), findsOneWidget);
@@ -301,7 +280,7 @@ void main() {
       tester,
     ) async {
       await _openApp(tester);
-      await _login(tester, 'I NEED WORKERS');
+      await _login(tester, 'I Need Workers');
 
       await _grant();
       await tester.pumpAndSettle();
@@ -336,7 +315,7 @@ void main() {
       tester,
     ) async {
       await _openApp(tester);
-      await _login(tester, 'I NEED WORKERS');
+      await _login(tester, 'I Need Workers');
       await _grant();
       await tester.pumpAndSettle();
 
@@ -351,7 +330,7 @@ void main() {
       tester,
     ) async {
       await _openApp(tester);
-      await _login(tester, 'I NEED WORKERS');
+      await _login(tester, 'I Need Workers');
       await _openTab(tester, Icons.workspace_premium);
 
       expect(find.text('Choose Your Plan'), findsWidgets);

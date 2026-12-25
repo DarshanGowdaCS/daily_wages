@@ -98,6 +98,12 @@ class DeletionReceipt {
   final String? reference;
 }
 
+/// Saves the name given during registration. Kept apart from [AccountApi] so
+/// a backend can offer the rest without it; [AppState] checks for it with `is`.
+abstract class ProfileNameApi {
+  Future<void> saveName(String name);
+}
+
 enum PrivacyRequestType { access, correction, grievance }
 
 enum ConsentKind { contactSharing }

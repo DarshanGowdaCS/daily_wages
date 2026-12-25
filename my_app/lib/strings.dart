@@ -2,6 +2,7 @@ import 'models.dart';
 import 'strings_account.dart';
 import 'strings_find.dart';
 import 'strings_location.dart';
+import 'strings_onboarding.dart';
 import 'strings_request.dart';
 import 'strings_subscription.dart';
 
@@ -88,11 +89,11 @@ final Map<String, Map<AppLanguage, String>> _strings = {
     'કૌશલ્ય ઉમેરો',
   ),
   'no_skills_yet': _t(
-    'Tap + to add your skills',
-    '+ दबाकर अपने हुनर जोड़ें',
-    '+ தொட்டு உங்கள் திறன்களைச் சேர்க்கவும்',
-    '+ నొక్కి మీ నైపుణ్యాలను జోడించండి',
-    '+ ಒತ್ತಿ ನಿಮ್ಮ ಕೌಶಲ್ಯ ಸೇರಿಸಿ',
+    'Add your skills to find work',
+    'काम पाने के लिए अपने हुनर जोड़ें',
+    'வேலை கண்டுபிடிக்க உங்கள் திறன்களைச் சேர்க்கவும்',
+    'పని కనుగొనడానికి మీ నైపుణ్యాలను జోడించండి',
+    'ಕೆಲಸ ಹುಡುಕಲು ನಿಮ್ಮ ಕೌಶಲ್ಯ ಸೇರಿಸಿ',
     '+ दाबून तुमची कौशल्ये जोडा',
     '+ চেপে আপনার দক্ষতা যোগ করুন',
     '+ દબાવીને તમારા કૌશલ્ય ઉમેરો',
@@ -173,7 +174,8 @@ String translate(AppLanguage language, String key) {
       findStrings[key] ??
       requestStrings[key] ??
       subscriptionStrings[key] ??
-      locationStrings[key];
+      locationStrings[key] ??
+      onboardingStrings[key];
   if (entry == null) return key;
   return entry[language] ?? entry[AppLanguage.english] ?? key;
 }

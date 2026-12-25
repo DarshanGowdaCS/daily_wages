@@ -16,6 +16,10 @@ import 'theme.dart';
 import 'worker_directory.dart';
 import 'worker_api.dart';
 
+/// What a new account must still do after its first verified code. Saved with
+/// the session so an interrupted registration resumes where it stopped.
+enum OnboardingStep { name, photo }
+
 /// Data lives in memory and is mirrored to [SessionStore] when one is given;
 /// there is no backend yet.
 class AppState extends ChangeNotifier {
@@ -93,6 +97,7 @@ class AppState extends ChangeNotifier {
     'language': language.name,
     'languageSelected': languageSelected,
     'role': role?.name,
+    'onboarding': onboarding?.name,
     'phone': phone,
     'workerName': workerName,
     'skills': [for (final s in skills) s.name],
@@ -127,6 +132,9 @@ class AppState extends ChangeNotifier {
       role = j['role'] == null
           ? null
           : UserRole.values.byName(j['role']! as String);
+      onboarding = j['onboarding'] == null
+          ? null
+          : OnboardingStep.values.byName(j['onboarding']! as String);
       phone = j['phone']! as String;
       workerName = j['workerName']! as String;
       skills = {for (final n in j['skills']! as List) skill(n)!};
@@ -149,12 +157,14 @@ class AppState extends ChangeNotifier {
     } on Object {
       phone = '';
       role = null;
+      onboarding = null;
     }
     // With server sign-in, a saved profile without tokens is not a session.
     final session = tokens;
     if (session != null && isSignedIn && !await session.hasSession) {
       phone = '';
       role = null;
+      onboarding = null;
     }
     if (session != null && isSignedIn && role == UserRole.worker) {
       unawaited(loadWorkerProfile().catchError((Object _) {}));
@@ -167,6 +177,9 @@ class AppState extends ChangeNotifier {
   /// False until the user picks a language, so the picker shows once.
   bool languageSelected = false;
   UserRole? role;
+
+  /// Set while a new account is being registered; null once it is complete.
+  OnboardingStep? onboarding;
   String phone = '';
 
   String tr(String key) => translate(language, key);
@@ -194,6 +207,8 @@ class AppState extends ChangeNotifier {
     await tokens?.set(session.tokens);
     role = session.role;
     phone = '+91 ${session.nationalNumber}';
+    // The server has no name for an account that never finished registering.
+    onboarding = session.name.isEmpty ? OnboardingStep.name : null;
     if (session.role == UserRole.worker) {
       // Replace the demo profile with what the server holds for this worker.
       workerName = session.name.isEmpty ? 'New worker' : session.name;
@@ -201,7 +216,29 @@ class AppState extends ChangeNotifier {
       primarySkill = null;
       available = false;
       allowContactSharing = false;
+    } else {
+      businessName = session.name.isEmpty ? 'My Business' : session.name;
     }
+    notifyListeners();
+  }
+
+  /// Saves the name asked for during registration, then moves on to the
+  /// photo. Throws when the server cannot be reached, so the screen can retry.
+  Future<void> saveRegistrationName(String name) async {
+    final clean = name.trim();
+    final api = accountApi;
+    if (api is ProfileNameApi) await (api as ProfileNameApi).saveName(clean);
+    if (role == UserRole.business) {
+      businessName = clean;
+    } else {
+      workerName = clean;
+    }
+    onboarding = OnboardingStep.photo;
+    notifyListeners();
+  }
+
+  void finishOnboarding() {
+    onboarding = null;
     notifyListeners();
   }
 
@@ -256,6 +293,7 @@ class AppState extends ChangeNotifier {
     unawaited(tokens?.clear());
     phone = '';
     role = null;
+    onboarding = null;
     workerName = 'New worker';
     skills = {};
     primarySkill = null;

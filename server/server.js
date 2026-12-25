@@ -260,8 +260,7 @@ function createServer(options = {}) {
         size += c.length;
         if (size > max) {
           reject(new Error("too large"));
-          req.destroy();
-        } else {
+        } else if (size <= max) {
           chunks.push(c);
         }
       });
@@ -428,6 +427,9 @@ function createServer(options = {}) {
         try {
           bytes = await readBinary(req, 2 * 1024 * 1024);
         } catch {
+          // Answer first, then drop the rest of the upload.
+          res.setHeader("Connection", "close");
+          res.on("finish", () => req.destroy());
           return reply(res, 413, { error: "invalid_photo" });
         }
         const out = await mobileAccount.putPhoto(user, bytes);

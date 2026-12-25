@@ -41,6 +41,9 @@ class BackendClient {
     path: '${baseUri.path.replaceAll(RegExp(r'/$'), '')}$path',
   );
 
+  /// A server path such as `/photos/<id>` as a full link.
+  String absoluteUrl(String path) => _uri(path).toString();
+
   Future<void> _prepare(
     HttpClientRequest request,
     String accept,
@@ -58,6 +61,8 @@ class BackendClient {
     String method,
     String path, {
     Object? json,
+    List<int>? bytes,
+    String? contentType,
     Map<String, String>? headers,
   }) async {
     final client = _newClient()..connectionTimeout = timeout;
@@ -67,6 +72,13 @@ class BackendClient {
       if (json != null) {
         request.headers.contentType = ContentType.json;
         request.write(jsonEncode(json));
+      } else if (bytes != null) {
+        request.headers.set(
+          HttpHeaders.contentTypeHeader,
+          contentType ?? 'application/octet-stream',
+        );
+        request.contentLength = bytes.length;
+        request.add(bytes);
       }
       final response = await request.close().timeout(timeout);
       final text = await response

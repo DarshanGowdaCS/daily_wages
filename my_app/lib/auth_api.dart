@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'account_api.dart';
 import 'http_backend.dart';
@@ -290,11 +291,41 @@ class HttpAuthApi implements AuthApi {
 /// Account operations backed by the server: sign-out, phone change and
 /// deletion. Photos, consent records and privacy requests stay unavailable
 /// until the server provides them.
-class HttpAccountApi extends UnavailableAccountApi {
+class HttpAccountApi extends UnavailableAccountApi implements ProfileNameApi {
   const HttpAccountApi(this.client, this.tokens);
 
   final BackendClient client;
   final SessionTokens tokens;
+
+  @override
+  Future<void> saveName(String name) async {
+    final res = await client.send('PATCH', '/me', json: {'name': name});
+    if (res.status != 200) throw _fail(res.status, res.body);
+  }
+
+  @override
+  Future<String> uploadProfilePhoto(
+    Uint8List bytes, {
+    required String mimeType,
+  }) async {
+    final res = await client.send(
+      'PUT',
+      '/me/photo',
+      bytes: bytes,
+      contentType: mimeType,
+    );
+    final url = res.body is Map ? (res.body! as Map)['url'] : null;
+    if (res.status != 200 || url is! String) throw _fail(res.status, res.body);
+    return client.absoluteUrl(url);
+  }
+
+  @override
+  Future<void> removeProfilePhoto() async {
+    final res = await client.send('DELETE', '/me/photo');
+    if (res.status != 204 && res.status != 200) {
+      throw _fail(res.status, res.body);
+    }
+  }
 
   @override
   Future<void> signOut() async {
