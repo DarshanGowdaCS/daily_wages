@@ -257,14 +257,18 @@ function createPostgresStore({ pool, now = Date.now }) {
     },
 
     // Marks the purchase paid and creates the subscription in one transaction.
-    async activatePurchase(id) {
+    // A store transaction id can settle only one purchase; reuse returns null.
+    async activatePurchase(id, { storeTransactionId = null } = {}) {
       return inTransaction(async (c) => {
         const paid = await c.query(
-          `UPDATE purchases SET status = 'paid', settled_at = $2
+          `UPDATE purchases SET status = 'paid', settled_at = $2, store_transaction_id = $3
            WHERE id = $1 AND status = 'pending'
            RETURNING business_id, plan_id, plan_name, duration_days, contact_limit, amount_inr`,
-          [id, at()],
-        );
+          [id, at(), storeTransactionId],
+        ).catch((e) => {
+          if (e.code === "23505") return { rowCount: 0 };
+          throw e;
+        });
         if (!paid.rowCount) return null;
         const p = paid.rows[0];
         await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [

@@ -250,6 +250,25 @@ test(
     assert.equal(renewed.expiresAt, new Date(Date.parse(before) + 30 * 86_400_000).toISOString());
     assert.equal(renewed.contactsRemaining, 1);
 
+    // A store transaction id can settle only one purchase.
+    const txId = `GPA.${crypto.randomBytes(6).toString("hex")}`;
+    const storeOrders = [];
+    for (const key of ["pg-key-store-01", "pg-key-store-02"]) {
+      const o = await call("POST", "/subscription/purchases", {
+        token: biz2.body.accessToken,
+        body: { planId },
+        headers: { "Idempotency-Key": key },
+      });
+      storeOrders.push(o.body.orderId);
+    }
+    assert.ok(await store.activatePurchase(storeOrders[0], { storeTransactionId: txId }));
+    assert.equal(await store.activatePurchase(storeOrders[1], { storeTransactionId: txId }), null);
+    assert.equal(
+      (await call("GET", `/subscription/purchases/${storeOrders[1]}`, { token: biz2.body.accessToken })).body.status,
+      "pending",
+      "the refused purchase stays unpaid",
+    );
+
     // --- session handling ---
     const rotated = await call("POST", "/auth/refresh", { body: { refreshToken: workers[0].verify.body.refreshToken } });
     assert.equal(rotated.status, 200, "a refresh token younger than 30 days works");

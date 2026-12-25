@@ -14,6 +14,7 @@ const { createPostgresStore } = require("./mobile/store-pg");
 const { createMobileAuth } = require("./mobile/auth");
 const { createMobileAccount } = require("./mobile/account");
 const { createOtpProvider } = require("./mobile/otp-provider");
+const { createDisabledStoreBilling, PLATFORMS } = require("./mobile/store-billing");
 
 // Sample catalogue; a real deployment loads plans from its own store.
 const DEFAULT_PLANS = [
@@ -77,6 +78,7 @@ function createServer(options = {}) {
   const allowDevTokens = options.allowDevTokens ?? true;
   const mobileAuth = options.mobileAuth ?? null;
   const mobileAccount = options.mobileAccount ?? null;
+  const storeBilling = options.storeBilling ?? createDisabledStoreBilling();
   const checkoutUrl =
     options.checkoutUrl ??
     ((purchase) => `https://pay.example.invalid/checkout/${purchase.id}`);
@@ -567,6 +569,59 @@ function createServer(options = {}) {
         return reply(res, 404, { error: "not found" });
       }
       return reply(res, 200, { status: purchase.status });
+    }
+
+    // Settles a pending purchase from a store receipt, only if the store itself
+    // confirms it. The default provider is disabled and confirms nothing.
+    m = path.match(/^\/subscription\/purchases\/([\w-]+)\/store-receipt$/);
+    if (req.method === "POST" && m) {
+      if (user.role !== "business")
+        return reply(res, 403, { error: "forbidden" });
+      if (!storeBilling.enabled)
+        return reply(res, 501, { error: "store_billing_unavailable" });
+      await expirePurchases();
+      const purchase = await store.getPurchase(m[1]);
+      if (!purchase || purchase.businessId !== user.id) {
+        return reply(res, 404, { error: "not found" });
+      }
+      if (purchase.status !== "pending")
+        return reply(res, 409, { error: "not_pending" });
+      const b = await readJson(req);
+      const text = (v) => typeof v === "string" && v.length > 0 && v.length <= 8192;
+      if (!PLATFORMS.includes(b.platform) || !text(b.productId) || !text(b.token)) {
+        return reply(res, 400, { error: "receipt" });
+      }
+      let verdict;
+      try {
+        verdict = await storeBilling.verify({
+          platform: b.platform,
+          productId: b.productId,
+          token: b.token,
+          planId: purchase.planId,
+        });
+      } catch {
+        return reply(res, 502, { error: "store_unavailable" });
+      }
+      if (
+        verdict?.ok !== true ||
+        typeof verdict.transactionId !== "string" ||
+        verdict.transactionId.length === 0
+      ) {
+        return reply(res, 402, { error: "receipt_invalid" });
+      }
+      const sub = await store.activatePurchase(purchase.id, {
+        storeTransactionId: verdict.transactionId,
+      });
+      if (!sub) return reply(res, 409, { error: "already_used" });
+      log(
+        JSON.stringify({
+          event: "subscription",
+          business: purchase.businessId,
+          plan: purchase.planId,
+          via: b.platform,
+        }),
+      );
+      return reply(res, 200, { status: "paid" });
     }
 
     m = path.match(/^\/workers\/(\d{1,15})\/contact$/);

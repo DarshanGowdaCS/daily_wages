@@ -24,6 +24,7 @@ function createMemoryStore({ workers = [], plans, skillIds, now = Date.now }) {
   const subs = new Map();
   const purchases = new Map();
   const purchaseKeys = new Map();
+  const usedStoreTransactions = new Set();
   let subSeq = 0;
 
   const subView = (s) =>
@@ -167,9 +168,14 @@ function createMemoryStore({ workers = [], plans, skillIds, now = Date.now }) {
     },
 
     // Only a verified payment may call this; extends from the current end.
-    async activatePurchase(id) {
+    // A store transaction id can settle only one purchase.
+    async activatePurchase(id, { storeTransactionId = null } = {}) {
       const p = purchases.get(id);
       if (!p || p.status !== "pending") return null;
+      if (storeTransactionId) {
+        if (usedStoreTransactions.has(storeTransactionId)) return null;
+        usedStoreTransactions.add(storeTransactionId);
+      }
       const plan = plans.find((x) => x.id === p.planId);
       const prev = subs.get(p.businessId);
       const t = now();

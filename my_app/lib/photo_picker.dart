@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 
 enum PhotoSource { camera, gallery }
@@ -40,6 +41,30 @@ String? detectImageMime(Uint8List b) {
   return null;
 }
 
+/// Lets the user frame a square picture. Returns null if they close the crop
+/// screen. The result is a JPEG of at most 1024 px.
+Future<CroppedFile?> _cropSquare(String path) => ImageCropper().cropImage(
+  sourcePath: path,
+  aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
+  maxWidth: 1024,
+  maxHeight: 1024,
+  compressFormat: ImageCompressFormat.jpg,
+  compressQuality: 80,
+  uiSettings: [
+    AndroidUiSettings(
+      toolbarTitle: 'Crop photo',
+      lockAspectRatio: true,
+      hideBottomControls: true,
+    ),
+    IOSUiSettings(
+      title: 'Crop photo',
+      aspectRatioLockEnabled: true,
+      resetAspectRatioEnabled: false,
+      aspectRatioPickerButtonHidden: true,
+    ),
+  ],
+);
+
 /// Wraps the platform picker so tests can replace it.
 class PhotoPicker {
   /// Returns null when the user closes the picker without choosing.
@@ -62,7 +87,10 @@ class PhotoPicker {
       rethrow;
     }
     if (file == null) return null;
-    final bytes = await file.readAsBytes();
+    final cropped = await _cropSquare(file.path);
+    // Closing the crop screen is the same as not choosing a picture.
+    if (cropped == null) return null;
+    final bytes = await cropped.readAsBytes();
     final mime = detectImageMime(bytes);
     if (mime == null || bytes.length > kMaxPhotoBytes) {
       throw const PhotoInvalid();

@@ -545,7 +545,7 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
         target_type AS "targetType", target_id AS "targetId", changes,
         correlation_id AS "correlationId", occurred_at AS "occurredAt"
       FROM admin_audit_events WHERE ($1 = '' OR target_type = $1)
-      ORDER BY id DESC LIMIT $2 OFFSET $3`,
+      ORDER BY admin_audit_events.id DESC LIMIT $2 OFFSET $3`,
       [targetType, limit, offset],
     );
     const total = count.rows[0].total;
@@ -587,7 +587,7 @@ function createAdminApi({ pool, now = Date.now, env = process.env }) {
     );
     const recent = await pool.query(
       `SELECT id::text, action, actor_email AS actor, target_type || ':' || COALESCE(target_id, '') AS target, occurred_at AS at
-       FROM admin_audit_events WHERE occurred_at BETWEEN $1 AND $2 ORDER BY id DESC LIMIT 8`,
+       FROM admin_audit_events WHERE occurred_at BETWEEN $1 AND $2 ORDER BY admin_audit_events.id DESC LIMIT 8`,
       [from, to],
     );
     const row = counts.rows[0];

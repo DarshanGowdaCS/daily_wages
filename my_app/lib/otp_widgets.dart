@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'account_api.dart';
 import 'account_ui.dart';
 import 'app_state.dart';
+import 'sms_code_listener.dart';
 import 'theme.dart';
 
 /// Digit boxes backed by one invisible text field, so paste and autofill work.
@@ -120,10 +121,12 @@ class _OtpPanelState extends State<OtpPanel> {
   bool _locked = false;
   String? _error;
   Timer? _timer;
+  StreamSubscription<String>? _sms;
 
   @override
   void initState() {
     super.initState();
+    _sms = smsCodeListener.start().listen(_onSms);
     _otp.addListener(() {
       setState(() {});
       // `_busy` blocks a second submit while the first one is in flight.
@@ -146,6 +149,8 @@ class _OtpPanelState extends State<OtpPanel> {
 
   @override
   void dispose() {
+    _sms?.cancel();
+    smsCodeListener.stop();
     _timer?.cancel();
     _otp.dispose();
     _focus.dispose();
@@ -179,6 +184,14 @@ class _OtpPanelState extends State<OtpPanel> {
   }
 
   bool get _expired => _expirySecs <= 0;
+
+  /// A code read from the SMS fills the boxes; the usual listener then
+  /// submits it once, the same as a typed code.
+  void _onSms(String code) {
+    if (!mounted || _busy || _locked || _expired) return;
+    if (code.length != context.app.otpLength) return;
+    _otp.text = code;
+  }
 
   Future<void> _verify() async {
     setState(() {

@@ -413,6 +413,30 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.1.3"
+  image_cropper:
+    dependency: "direct main"
+    description:
+      name: image_cropper
+      sha256: "0da4ec06231f6eef236eec96e2db799b1edb3c357f8618ca954ea9aca43587f2"
+      url: "https://pub.dev"
+    source: hosted
+    version: "14.1.0"
+  image_cropper_for_web:
+    dependency: transitive
+    description:
+      name: image_cropper_for_web
+      sha256: e4393d152a7e9eee1483d49c539f24530016344973a7891332340e4e2162ec29
+      url: "https://pub.dev"
+    source: hosted
+    version: "8.1.1"
+  image_cropper_platform_interface:
+    dependency: transitive
+    description:
+      name: image_cropper_platform_interface
+      sha256: f19a4ee77a084846ad54b54e689c67094ff99cca01d98369cdacd11f16a19813
+      url: "https://pub.dev"
+    source: hosted
+    version: "9.1.0"
   image_picker:
     dependency: "direct main"
     description:
@@ -709,6 +733,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "7.3.0"
+  pin_input_text_field:
+    dependency: transitive
+    description:
+      name: pin_input_text_field
+      sha256: c2a32d26f0447da0c4bd246625363d91c00d2d51e8148dd3053c448488057c31
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.5.3"
   platform:
     dependency: transitive
     description:
@@ -826,6 +858,14 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
+  sms_autofill:
+    dependency: "direct main"
+    description:
+      name: sms_autofill
+      sha256: "2cc46fcba580119fb46e06ab6733c387a14736494c6598f92f09e02dae1cd249"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.6.1"
   source_span:
     dependency: transitive
     description:
@@ -1028,4 +1068,4 @@ packages:
     version: "3.1.4"
 sdks:
   dart: ">=3.14.2 <4.0.0"
-  flutter: ">=3.47.0"
+  flutter: ">=3.47.1"

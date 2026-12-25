@@ -218,3 +218,59 @@ test('contact requests are rate limited and phones are never logged', async (t) 
   assert.ok(lines.length > 0);
   assert.ok(lines.every((l) => !l.includes('+91')));
 });
+
+const receipt = { platform: 'google_play', productId: 'kaamnow_monthly', token: 'tok-123' };
+
+test('store receipts are refused while no store billing is configured', async (t) => {
+  const s = await start();
+  t.after(s.close);
+  const order = await s.buy('business:b1', 'monthly');
+  const path = `/subscription/purchases/${order.body.orderId}/store-receipt`;
+  const r = await s.call('POST', path, { token: 'business:b1', body: receipt });
+  assert.equal(r.status, 501);
+  assert.equal(r.body.error, 'store_billing_unavailable');
+  assert.equal((await s.call('GET', '/subscription', { token: 'business:b1' })).body.state, 'paymentPending');
+  assert.equal((await s.call('POST', path, { body: receipt })).status, 401);
+  assert.equal((await s.call('POST', path, { token: 'worker:1', body: receipt })).status, 403);
+});
+
+test('a store receipt activates a plan only when the store confirms it, once', async (t) => {
+  const seen = [];
+  let verdict = { ok: true, transactionId: 'GPA.1' };
+  const storeBilling = {
+    enabled: true,
+    async verify(input) {
+      seen.push(input);
+      if (verdict instanceof Error) throw verdict;
+      return verdict;
+    },
+  };
+  const s = await start({ storeBilling });
+  t.after(s.close);
+  const a = await s.buy('business:b1', 'monthly');
+  const b = await s.buy('business:b2', 'monthly');
+  const pathA = `/subscription/purchases/${a.body.orderId}/store-receipt`;
+  const pathB = `/subscription/purchases/${b.body.orderId}/store-receipt`;
+
+  assert.equal((await s.call('POST', pathA, { token: 'business:b1', body: { platform: 'x', productId: 'p', token: 't' } })).status, 400);
+  assert.equal((await s.call('POST', pathA, { token: 'business:b2', body: receipt })).status, 404);
+
+  verdict = { ok: false, reason: 'invalid' };
+  assert.equal((await s.call('POST', pathA, { token: 'business:b1', body: receipt })).status, 402);
+  verdict = { ok: true };
+  assert.equal((await s.call('POST', pathA, { token: 'business:b1', body: receipt })).status, 402);
+  verdict = new Error('store down');
+  assert.equal((await s.call('POST', pathA, { token: 'business:b1', body: receipt })).status, 502);
+  assert.equal((await s.call('GET', '/subscription', { token: 'business:b1' })).body.state, 'paymentPending');
+
+  verdict = { ok: true, transactionId: 'GPA.1' };
+  const ok = await s.call('POST', pathA, { token: 'business:b1', body: receipt });
+  assert.equal(ok.status, 200);
+  assert.equal(seen.at(-1).planId, 'monthly');
+  assert.equal((await s.call('GET', '/subscription', { token: 'business:b1' })).body.state, 'active');
+  // The same purchase cannot be settled twice.
+  assert.equal((await s.call('POST', pathA, { token: 'business:b1', body: receipt })).status, 409);
+  // The same store transaction cannot pay for another purchase.
+  assert.equal((await s.call('POST', pathB, { token: 'business:b2', body: receipt })).status, 409);
+  assert.equal((await s.call('GET', '/subscription', { token: 'business:b2' })).body.state, 'paymentPending');
+});

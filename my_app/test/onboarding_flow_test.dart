@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,7 @@ import 'package:my_app/models.dart';
 import 'package:my_app/photo_picker.dart';
 import 'package:my_app/screens/onboarding_pages.dart';
 import 'package:my_app/session_store.dart';
+import 'package:my_app/sms_code_listener.dart';
 
 import 'login_helpers.dart';
 
@@ -105,6 +107,17 @@ class _Account extends UnavailableAccountApi
     uploads++;
     return 'https://example.test/me.png';
   }
+}
+
+class _Sms extends SmsCodeListener {
+  final codes = StreamController<String>.broadcast();
+  int stops = 0;
+
+  @override
+  Stream<String> start() => codes.stream;
+
+  @override
+  Future<void> stop() async => stops++;
 }
 
 class _Picker extends PhotoPicker {
@@ -501,6 +514,30 @@ void main() {
       await tester.pump();
       // Marathi is not stored by the server yet, so nothing is sent.
       expect(_account.languages.last, 'kn');
+    });
+  });
+
+  group('sms autofill', () {
+    testWidgets('a code from the SMS fills the boxes and verifies once', (
+      tester,
+    ) async {
+      final sms = _Sms();
+      smsCodeListener = sms;
+      addTearDown(() => smsCodeListener = const AndroidSmsCodeListener());
+      await _fresh(tester);
+      await loginFlow(tester, 'I Want to Work', stopAtPhone: true);
+
+      // A code of the wrong length is ignored.
+      sms.codes.add('1234');
+      await tester.pumpAndSettle();
+      expect(_auth.verifyCalls, 0);
+
+      sms.codes.add('472581');
+      sms.codes.add('472581');
+      await tester.pumpAndSettle();
+      expect(_auth.verifyCalls, 1);
+      expect(find.text("What's Your Name?"), findsOneWidget);
+      expect(sms.stops, greaterThan(0));
     });
   });
 

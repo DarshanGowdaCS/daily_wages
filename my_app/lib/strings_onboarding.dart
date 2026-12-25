@@ -29,7 +29,13 @@ final Map<String, Map<AppLanguage, String>> _base = {
     'அருகிலுள்ள நிறுவனங்கள் உங்களைக் கண்டறிய இருப்பிடத்தை இயக்கவும்.',
     'సమీప వ్యాపారాలు మిమ్మల్ని కనుగొనడానికి లొకేషన్ ఆన్ చేయండి.',
   ),
-  'loc_banner_action': _o('Turn on', 'चालू करें', 'ಆನ್ ಮಾಡಿ', 'இயக்கு', 'ఆన్ చేయండి'),
+  'loc_banner_action': _o(
+    'Turn on',
+    'चालू करें',
+    'ಆನ್ ಮಾಡಿ',
+    'இயக்கு',
+    'ఆన్ చేయండి',
+  ),
   'ob_avail_needs_skills': _o(
     'Add a skill before you go available.',
     'उपलब्ध होने से पहले कोई हुनर जोड़ें।',

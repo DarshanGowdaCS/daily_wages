@@ -40,6 +40,8 @@ dependencies:
   latlong2: ^0.10.1
   geocoding: ^5.1.0
   flutter_secure_storage: ^11.2.0
+  sms_autofill: ^2.6.1
+  image_cropper: ^14.1.0
 
 dev_dependencies:
   flutter_test:

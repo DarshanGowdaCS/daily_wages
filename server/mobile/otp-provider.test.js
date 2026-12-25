@@ -1,7 +1,7 @@
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { createOtpProvider } = require("./otp-provider");
+const { createOtpProvider, buildOtpMessage } = require("./otp-provider");
 const { normalizePhone } = require("./auth");
 
 test("the console provider is development only", () => {
@@ -27,6 +27,19 @@ test("the aws provider needs its region, sender and a template with a code", () 
     createOtpProvider({ OTP_PROVIDER: "aws", AWS_REGION: "ap-south-1", SMS_ORIGINATION_IDENTITY: "KAAMNW" }).name,
     "aws",
   );
+});
+
+test("the app hash makes the SMS readable by Android autofill", () => {
+  const t = "{code} is your KaamNow verification code.";
+  assert.equal(buildOtpMessage(t, "472581", ""), "472581 is your KaamNow verification code.");
+  assert.equal(
+    buildOtpMessage(t, "472581", "FA+9qCX9VSu"),
+    "<#> 472581 is your KaamNow verification code.\nFA+9qCX9VSu",
+  );
+  assert.throws(() => buildOtpMessage("x".repeat(140) + "{code}", "1", "FA+9qCX9VSu"));
+  const base = { OTP_PROVIDER: "aws", AWS_REGION: "ap-south-1", SMS_ORIGINATION_IDENTITY: "KAAMNW" };
+  assert.throws(() => createOtpProvider({ ...base, OTP_APP_HASH: "short" }));
+  assert.equal(createOtpProvider({ ...base, OTP_APP_HASH: "FA+9qCX9VSu" }).name, "aws");
 });
 
 test("phone numbers are normalised to +91 and invalid ones are refused", () => {
