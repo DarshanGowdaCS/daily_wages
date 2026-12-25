@@ -6,9 +6,8 @@ import '../models.dart';
 import '../theme.dart';
 import 'role_page.dart';
 
-/// First screen for someone new on this device. Picking a language applies it
-/// at once; Continue moves on to choosing a role. Never shown to a returning
-/// user, whose choice is already saved.
+/// First screen on every launch while signed out. Picking a language applies
+/// it at once; Continue moves on to choosing a role.
 class LanguagePage extends StatefulWidget {
   const LanguagePage({super.key});
 

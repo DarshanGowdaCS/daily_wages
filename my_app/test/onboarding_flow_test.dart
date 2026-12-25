@@ -13,6 +13,7 @@ import 'package:my_app/location_gate.dart';
 import 'package:my_app/main.dart';
 import 'package:my_app/models.dart';
 import 'package:my_app/photo_picker.dart';
+import 'package:my_app/screens/language_page.dart';
 import 'package:my_app/screens/onboarding_pages.dart';
 import 'package:my_app/session_store.dart';
 import 'package:my_app/sms_code_listener.dart';
@@ -463,14 +464,15 @@ void main() {
       expect(_state.workerName, 'Ravi');
     });
 
-    testWidgets('a signed-out returning user starts at the role screen', (
+    testWidgets('a signed-out returning user is asked for the language', (
       tester,
     ) async {
       await _fresh(tester, auth: _Auth(name: 'Ravi'));
       await loginFlow(tester, 'I Want to Work', code: '472581');
       _state.signOut();
       await _relaunch(tester);
-      expect(find.text('Choose your language'), findsNothing);
+      expect(find.byType(LanguagePage), findsOneWidget);
+      await tapContinue(tester);
       expect(find.text('I Want to Work'), findsOneWidget);
     });
   });

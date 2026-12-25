@@ -6,6 +6,7 @@ import 'package:my_app/app_state.dart';
 import 'package:my_app/location_gate.dart';
 import 'package:my_app/main.dart';
 import 'package:my_app/models.dart';
+import 'package:my_app/screens/language_page.dart';
 import 'package:my_app/session_store.dart';
 import 'package:my_app/subscription_api.dart';
 
@@ -69,7 +70,7 @@ void main() {
     expect(state.languageSelected, isTrue);
   });
 
-  testWidgets('a chosen language is not asked again before sign-in', (
+  testWidgets('a chosen language is preselected on the next start', (
     tester,
   ) async {
     final store = MemorySessionStore();
@@ -79,12 +80,13 @@ void main() {
     await tapContinue(tester);
     expect(find.text('आप क्या करना चाहते हैं?'), findsOneWidget);
 
-    // The app closes before a role is chosen: next start skips the picker.
+    // The app closes before a role is chosen: the picker returns, in Hindi.
     await tester.pumpWidget(const SizedBox());
     final state = await _start(tester, store);
     expect(state.language, AppLanguage.hindi);
+    expect(find.byType(LanguagePage), findsOneWidget);
+    await tapContinue(tester);
     expect(find.text('आप क्या करना चाहते हैं?'), findsOneWidget);
-    expect(find.text('Choose your language'), findsNothing);
   });
 
   testWidgets('chosen language is kept for the next login', (tester) async {
@@ -125,8 +127,9 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     await _start(tester, store);
+    expect(find.text('Choose your language'), findsOneWidget);
+    await tapContinue(tester);
     expect(find.text('I Want to Work'), findsOneWidget);
-    expect(find.text('Choose your language'), findsNothing);
   });
 
   test('profile edits are restored', () async {

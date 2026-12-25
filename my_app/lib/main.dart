@@ -6,7 +6,6 @@ import 'auth_api.dart';
 import 'account_api.dart';
 import 'http_backend.dart';
 import 'screens/language_page.dart';
-import 'screens/role_page.dart';
 import 'screens/session.dart';
 import 'search_map.dart';
 import 'search_map_tiles.dart';
@@ -92,12 +91,9 @@ class _KaamNowAppState extends State<KaamNowApp> {
 
   // A saved login skips the role and OTP screens.
   // Signed in: home (or the unfinished registration step). Signed out: the
-  // language picker the first time only, afterwards straight to role choice.
-  late final Widget _home = _state.isSignedIn
-      ? screenAfterLogin(_state)
-      : _state.languageSelected
-      ? const RolePage()
-      : const LanguagePage();
+  // language picker on every launch, with the saved language preselected.
+  late final Widget _home =
+      _state.isSignedIn ? screenAfterLogin(_state) : const LanguagePage();
 
   @override
   void dispose() {
