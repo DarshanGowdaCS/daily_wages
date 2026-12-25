@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:my_app/app_scroll_behavior.dart';
-import 'package:my_app/models.dart';
-import 'package:my_app/skill_widgets.dart';
+import 'package:zludo/app_scroll_behavior.dart';
+import 'package:zludo/models.dart';
+import 'package:zludo/skill_widgets.dart';
 
 Widget _app(TargetPlatform platform, Widget body) => MaterialApp(
   theme: ThemeData(platform: platform),

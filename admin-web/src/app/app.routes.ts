@@ -28,7 +28,7 @@ const resource = (
 });
 
 export const routes: Routes = [
-  { path: 'login', component: LoginPage, title: 'Sign in · KaamNow Control' },
+  { path: 'login', component: LoginPage, title: 'Sign in · Zludo Admin' },
   {
     path: '',
     component: AdminShell,
@@ -39,7 +39,7 @@ export const routes: Routes = [
         component: DashboardPage,
         canActivate: [permissionGuard],
         data: { permission: 'dashboard.read' },
-        title: 'Overview · KaamNow Control',
+        title: 'Overview · Zludo Admin',
       },
       {
         path: 'workers',
@@ -67,7 +67,7 @@ export const routes: Routes = [
             true,
           ),
         },
-        title: 'Workers · KaamNow Control',
+        title: 'Workers · Zludo Admin',
       },
       {
         path: 'business-users',
@@ -93,14 +93,14 @@ export const routes: Routes = [
             true,
           ),
         },
-        title: 'Business users · KaamNow Control',
+        title: 'Business users · Zludo Admin',
       },
       {
         path: 'skills',
         component: SkillsPage,
         canActivate: [permissionGuard],
         data: { permission: 'skills.read' },
-        title: 'Skills · KaamNow Control',
+        title: 'Skills · Zludo Admin',
       },
       {
         path: 'subscriptions',
@@ -121,7 +121,7 @@ export const routes: Routes = [
             ],
           ),
         },
-        title: 'Subscriptions · KaamNow Control',
+        title: 'Subscriptions · Zludo Admin',
       },
       {
         path: 'payments',
@@ -142,14 +142,14 @@ export const routes: Routes = [
             ],
           ),
         },
-        title: 'Payments · KaamNow Control',
+        title: 'Payments · Zludo Admin',
       },
       {
         path: 'plans',
         component: PlansPage,
         canActivate: [permissionGuard],
         data: { permission: 'subscriptions.read' },
-        title: 'Plans · KaamNow Control',
+        title: 'Plans · Zludo Admin',
       },
       {
         path: 'audit-logs',
@@ -171,12 +171,12 @@ export const routes: Routes = [
             ],
           ),
         },
-        title: 'Audit logs · KaamNow Control',
+        title: 'Audit logs · Zludo Admin',
       },
       {
         path: 'access-denied',
         component: AccessDeniedPage,
-        title: 'Access restricted · KaamNow Control',
+        title: 'Access restricted · Zludo Admin',
       },
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
     ],

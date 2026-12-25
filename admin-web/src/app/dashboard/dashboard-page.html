@@ -1,6 +1,6 @@
 <section class="dashboard">
   <div class="welcome-row">
-    <div><div class="eyebrow">PLATFORM HEALTH</div><h1>Good morning<span class="period">.</span></h1><p class="subhead">A live view of activity across the KaamNow network.</p></div>
+    <div><div class="eyebrow">PLATFORM HEALTH</div><h1>Good morning<span class="period">.</span></h1><p class="subhead">A live view of activity across the Zludo network.</p></div>
     <div class="dashboard-actions"><span class="data-source"><ng-icon name="lucideWifi" size="15" /> Live API data</span><label class="range-label" for="range">Period</label><select id="range" [value]="days()" (change)="setRange($any($event.target).value)"><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select><button class="refresh" (click)="load()" [disabled]="loading()" aria-label="Refresh dashboard"><ng-icon name="lucideRefreshCw" size="16" /></button></div>
   </div>
 

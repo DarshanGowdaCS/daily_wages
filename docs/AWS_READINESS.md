@@ -8,15 +8,15 @@ Nothing is deployed and no AWS account or infrastructure exists in this reposito
 |---|---|---|
 | API | `server/Dockerfile` (node:22-alpine, non-root `node` user) | Image builds and runs locally. Not production-ready until real mobile auth and a persistent mobile data model exist (blockers B1, B2); in production all mobile routes return 401. |
 | Admin web | `admin-web/Dockerfile` (build, then nginx:1.27-alpine) | Image builds and runs. nginx runs as root; no CSP/HSTS. |
-| Database | PostgreSQL 17 | Local container only. |
+| Database | MongoDB 7 (replica set); PostgreSQL 17 kept only as legacy migration source | Local containers only. See `MONGODB_MIGRATION.md`. |
 
 ## Recommended services (based on the actual stack)
 
 | Need | AWS service | Reason |
 |---|---|---|
-| API container | ECS on Fargate behind an Application Load Balancer (or App Runner for the simplest path) | Existing Docker image; stateless once state moves to PostgreSQL |
+| API container | ECS on Fargate behind an Application Load Balancer (or App Runner for the simplest path) | Existing Docker image; stateless once state is in MongoDB and object storage |
 | Container images | ECR | |
-| Database | RDS for PostgreSQL 17, Multi-AZ, automated backups, encryption at rest, `rds.force_ssl=1` | App already requires TLS in production (`database.js`) |
+| Database | Managed MongoDB-compatible service or Atlas, replica set, automated backups, encryption at rest, `tls=true` | Not verified: the app was only tested against MongoDB 7 in Docker. Image storage needs an S3 driver (only disk exists). |
 | Admin web | S3 + CloudFront (static build of `admin-web`) with CloudFront proxying `/api/*` to the ALB, or the nginx container on Fargate | Same-origin `/api` keeps cookies and CSRF working; no CORS needed |
 | TLS and DNS | ACM certificates, Route 53 | `__Host-` cookies require HTTPS |
 | Secrets | Secrets Manager (`DATABASE_URL`, `ADMIN_ENCRYPTION_KEY`, `PAYMENT_WEBHOOK_SECRET`) | Injected as task environment secrets |

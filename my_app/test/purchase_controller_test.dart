@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:my_app/account_api.dart';
-import 'package:my_app/subscription_api.dart';
+import 'package:zludo/account_api.dart';
+import 'package:zludo/subscription_api.dart';
 
 class _Api implements SubscriptionApi {
   final polls = <PaymentStatus>[];

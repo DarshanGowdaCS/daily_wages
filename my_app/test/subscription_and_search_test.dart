@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:my_app/app_state.dart';
-import 'package:my_app/contact_access.dart';
-import 'package:my_app/models.dart';
-import 'package:my_app/subscription_api.dart';
+import 'package:zludo/app_state.dart';
+import 'package:zludo/contact_access.dart';
+import 'package:zludo/models.dart';
+import 'package:zludo/subscription_api.dart';
 
 void main() {
   late DateTime now;

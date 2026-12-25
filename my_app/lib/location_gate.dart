@@ -22,7 +22,7 @@ enum EnableResult {
 
 /// Thin wrapper over the platform location APIs so tests can replace it.
 class LocationAccess {
-  static const _settings = MethodChannel('com.tkm.ownapp/location_settings');
+  static const _settings = MethodChannel('com.zludo.app/location_settings');
 
   Future<bool> isServiceOn() => Geolocator.isLocationServiceEnabled();
 
@@ -212,7 +212,7 @@ Future<bool> ensureLocationOn(BuildContext context) async {
       message: p == LocationPermission.deniedForever
           ? 'Location permission is blocked. Open app settings and allow '
                 'Location.'
-          : 'KaamNow needs location permission to show workers '
+          : 'Zludo needs location permission to show workers '
                 'near you.',
       settingsLabel: p == LocationPermission.deniedForever
           ? 'APP SETTINGS'

@@ -10,7 +10,7 @@ class SecureTokenStore implements TokenStore {
   SecureTokenStore([FlutterSecureStorage? storage])
     : _storage = storage ?? const FlutterSecureStorage();
 
-  static const _key = 'kaamnow_tokens';
+  static const _key = 'zludo_tokens';
   final FlutterSecureStorage _storage;
 
   @override

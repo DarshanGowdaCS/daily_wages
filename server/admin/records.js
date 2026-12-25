@@ -3,9 +3,11 @@
 // subscriptions, payments and the plan catalogue. Every write is audited, and
 // lists never include full phone numbers or exact locations.
 const { can } = require("./permissions");
+const { withTransaction, isDuplicateKey } = require("../mongo/db");
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PLAN_ID = /^[a-z][a-z0-9_]{1,39}$/;
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const maskPhone = (phone) => (phone ? `+91 ******${phone.slice(-4)}` : null);
 
 function textFilter(url, key, max = 100) {
@@ -51,17 +53,27 @@ function planProblem(p, { partial }) {
   return null;
 }
 
-function createAdminRecords({ pool, now = Date.now }) {
-  async function page(res, id, h, sql, params, countSql, countParams, url, map = (r) => r) {
+function createAdminRecords({ client, db, now = Date.now }) {
+  const c = (name) => db.collection(name);
+  const textRegex = (value) => new RegExp(escapeRegex(value), "i");
+
+  // Runs an aggregation, then returns one page plus the total, in the shape
+  // every administrator list uses. `after` runs only on the page's rows.
+  async function page(res, id, h, collection, base, sort, url, map = (r) => r, after = []) {
     const { limit, offset } = h.pageArgs(url);
-    const total = (await pool.query(countSql, countParams)).rows[0].total;
-    const rows = (
-      await pool.query(`${sql} LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [
-        ...params,
-        limit,
-        offset,
+    const [out] = await c(collection)
+      .aggregate([
+        ...base,
+        {
+          $facet: {
+            total: [{ $count: "n" }],
+            items: [{ $sort: sort }, { $skip: offset }, { $limit: limit }, ...after],
+          },
+        },
       ])
-    ).rows.map(map);
+      .toArray();
+    const total = out.total[0]?.n ?? 0;
+    const rows = out.items.map(map);
     return h.reply(
       res,
       200,
@@ -74,91 +86,138 @@ function createAdminRecords({ pool, now = Date.now }) {
     );
   }
 
+  // Name or the last 4-10 digits of the phone number.
+  const searchMatch = (search, nameField, phoneField) => {
+    if (!search) return [];
+    const or = [{ [nameField]: textRegex(search) }];
+    if (/^[0-9]{4,10}$/.test(search)) or.push({ [phoneField]: new RegExp(`${search}$`) });
+    return [{ $match: { $or: or } }];
+  };
+
   const deny = (h, res, id, what) =>
     h.fail(res, 403, "forbidden", `You do not have permission to ${what}.`, id);
 
   async function listWorkers(url, res, user, id, h) {
     if (!can(user, "workers.read")) return deny(h, res, id, "view workers");
-    const params = [
-      textFilter(url, "search"),
-      /^[A-Za-z][A-Za-z0-9_]{1,39}$/.test(url.searchParams.get("skillId") ?? "")
-        ? url.searchParams.get("skillId")
-        : null,
-      { available: true, unavailable: false }[url.searchParams.get("availability")] ?? null,
-      oneOf(url, "accountStatus", ["active", "blocked"]),
-    ];
-    const where = `
-      u.role = 'worker' AND u.status <> 'deleted'
-      AND ($1 = '' OR position(lower($1) in lower(u.display_name)) > 0
-           OR ($1 ~ '^[0-9]{4,10}$' AND right(u.phone, length($1)) = $1))
-      AND ($2::text IS NULL OR EXISTS (SELECT 1 FROM worker_skills x WHERE x.worker_id = w.id AND x.skill_id = $2))
-      AND ($3::boolean IS NULL OR w.available = $3)
-      AND ($4::text IS NULL OR u.status = $4)`;
+    const search = textFilter(url, "search");
+    const skillId = /^[A-Za-z][A-Za-z0-9_]{1,39}$/.test(url.searchParams.get("skillId") ?? "")
+      ? url.searchParams.get("skillId")
+      : null;
+    const available = { available: true, unavailable: false }[url.searchParams.get("availability")] ?? null;
+    const accountStatus = oneOf(url, "accountStatus", ["active", "blocked"]);
+    const match = {};
+    if (skillId) match.skills = skillId;
+    if (available !== null) match.available = available;
+    const userMatch = { "user.role": "worker", "user.status": accountStatus ?? { $ne: "deleted" } };
     return page(
       res,
       id,
       h,
-      `SELECT u.id, u.display_name AS "displayName", u.phone, u.status AS "accountStatus",
-              u.created_at AS "registeredAt", w.available, w.latitude, w.longitude,
-              COALESCE((SELECT array_agg(COALESCE(s.names->>'en', s.id) ORDER BY s.display_order, s.id)
-                        FROM worker_skills ws JOIN skills s ON s.id = ws.skill_id
-                        WHERE ws.worker_id = w.id), '{}') AS "skillNames"
-       FROM mobile_users u JOIN workers w ON w.user_id = u.id
-       WHERE ${where} ORDER BY u.created_at DESC, u.id`,
-      params,
-      `SELECT count(*)::int AS total FROM mobile_users u JOIN workers w ON w.user_id = u.id WHERE ${where}`,
-      params,
+      "workers",
+      [
+        { $match: match },
+        { $lookup: { from: "mobile_users", localField: "user_id", foreignField: "_id", as: "user" } },
+        { $unwind: "$user" },
+        { $match: userMatch },
+        ...searchMatch(search, "user.display_name", "user.phone"),
+      ],
+      { "user.created_at": -1, "user._id": 1 },
       url,
-      (r) => ({
-        id: r.id,
-        displayName: r.displayName || "(no name)",
-        phone: maskPhone(r.phone),
-        skillNames: r.skillNames,
-        // Rounded to about a kilometre; exact positions are never shown.
-        region:
-          r.latitude == null ? null : `${r.latitude.toFixed(2)}, ${r.longitude.toFixed(2)}`,
-        availabilityStatus: r.available ? "available" : "unavailable",
-        accountStatus: r.accountStatus,
-        registeredAt: r.registeredAt,
-      }),
+      (r) => {
+        const [lng, lat] = r.location?.coordinates ?? [null, null];
+        const names = new Map(r.skillDocs.map((s) => [s._id, s]));
+        const skillNames = [...r.skills]
+          .map((sid) => names.get(sid) ?? { _id: sid, display_order: 0, names: {} })
+          .sort((a, b) => a.display_order - b.display_order || (a._id < b._id ? -1 : 1))
+          .map((s) => s.names?.en ?? s._id);
+        return {
+          id: r.user._id,
+          displayName: r.user.display_name || "(no name)",
+          phone: maskPhone(r.user.phone),
+          skillNames,
+          // Rounded to about a kilometre; exact positions are never shown.
+          region: lat == null ? null : `${lat.toFixed(2)}, ${lng.toFixed(2)}`,
+          availabilityStatus: r.available ? "available" : "unavailable",
+          accountStatus: r.user.status,
+          registeredAt: r.user.created_at,
+        };
+      },
+      [{ $lookup: { from: "skills", localField: "skills", foreignField: "_id", as: "skillDocs" } }],
     );
   }
 
-  const SUBSCRIPTION_STATE = `
-    CASE WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.business_id = u.id AND s.cancelled_at IS NULL
-                      AND s.starts_at <= $1 AND s.expires_at > $1) THEN 'active'
-         WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.business_id = u.id) THEN 'expired'
-         ELSE 'not_subscribed' END`;
+  const nameOf = {
+    $cond: [
+      { $gt: [{ $strLenCP: { $ifNull: ["$bz.business_name", ""] } }, 0] },
+      "$bz.business_name",
+      {
+        $cond: [
+          { $gt: [{ $strLenCP: { $ifNull: ["$user.display_name", ""] } }, 0] },
+          "$user.display_name",
+          "(no name)",
+        ],
+      },
+    ],
+  };
 
   async function listBusinesses(url, res, user, id, h) {
     if (!can(user, "businesses.read")) return deny(h, res, id, "view business users");
-    const params = [
-      new Date(now()),
-      textFilter(url, "search"),
-      oneOf(url, "subscriptionStatus", ["active", "expired", "not_subscribed"]),
-      oneOf(url, "accountStatus", ["active", "blocked"]),
-    ];
-    const base = `
-      WITH b AS (
-        SELECT u.id, COALESCE(NULLIF(bz.business_name, ''), NULLIF(u.display_name, ''), '(no name)') AS name,
-               u.phone, u.status, u.created_at, (${SUBSCRIPTION_STATE}) AS subscription
-        FROM mobile_users u JOIN businesses bz ON bz.user_id = u.id
-        WHERE u.role = 'business' AND u.status <> 'deleted')
-      SELECT * FROM b
-      WHERE ($2 = '' OR position(lower($2) in lower(name)) > 0
-             OR ($2 ~ '^[0-9]{4,10}$' AND right(phone, length($2)) = $2))
-        AND ($3::text IS NULL OR subscription = $3) AND ($4::text IS NULL OR status = $4)`;
+    const t = new Date(now());
+    const search = textFilter(url, "search");
+    const subscriptionStatus = oneOf(url, "subscriptionStatus", ["active", "expired", "not_subscribed"]);
+    const accountStatus = oneOf(url, "accountStatus", ["active", "blocked"]);
+    const activeSubs = {
+      $size: {
+        $filter: {
+          input: "$subs",
+          as: "s",
+          cond: {
+            $and: [
+              { $eq: [{ $ifNull: ["$$s.cancelled_at", null] }, null] },
+              { $lte: ["$$s.starts_at", t] },
+              { $gt: ["$$s.expires_at", t] },
+            ],
+          },
+        },
+      },
+    };
     return page(
       res,
       id,
       h,
-      `${base} ORDER BY created_at DESC, id`,
-      params,
-      `SELECT count(*)::int AS total FROM (${base}) q`,
-      params,
+      "mobile_users",
+      [
+        { $match: { role: "business", status: accountStatus ?? { $ne: "deleted" } } },
+        { $lookup: { from: "businesses", localField: "_id", foreignField: "_id", as: "bz" } },
+        { $unwind: "$bz" },
+        {
+          $lookup: {
+            from: "subscriptions",
+            localField: "_id",
+            foreignField: "business_id",
+            as: "subs",
+          },
+        },
+        {
+          $addFields: {
+            user: { display_name: "$display_name" },
+            subscription: {
+              $cond: [
+                { $gt: [activeSubs, 0] },
+                "active",
+                { $cond: [{ $gt: [{ $size: "$subs" }, 0] }, "expired", "not_subscribed"] },
+              ],
+            },
+          },
+        },
+        { $addFields: { name: nameOf } },
+        ...searchMatch(search, "name", "phone"),
+        ...(subscriptionStatus ? [{ $match: { subscription: subscriptionStatus } }] : []),
+      ],
+      { created_at: -1, _id: 1 },
       url,
       (r) => ({
-        id: r.id,
+        id: r._id,
         businessName: r.name,
         phone: maskPhone(r.phone),
         subscriptionStatus: r.subscription,
@@ -176,37 +235,29 @@ function createAdminRecords({ pool, now = Date.now }) {
       !UUID.test(userId) ||
       !["active", "blocked"].includes(body.status) ||
       keys.some((k) => !["status", "reason"].includes(k)) ||
-      (body.reason !== undefined &&
-        (typeof body.reason !== "string" || body.reason.length > 200))
+      (body.reason !== undefined && (typeof body.reason !== "string" || body.reason.length > 200))
     ) {
       return h.fail(res, 400, "validation", "Provide a valid status and optional reason.", id);
     }
-    const client = await pool.connect();
-    try {
-      await client.query("BEGIN");
-      const found = await client.query(
-        "SELECT status FROM mobile_users WHERE id = $1 AND role = $2 FOR UPDATE",
-        [userId, role],
-      );
-      const before = found.rows[0]?.status;
-      if (!before || before === "deleted") {
-        await client.query("ROLLBACK");
-        return h.fail(res, 404, "not_found", "Account not found.", id);
-      }
+    const found = await withTransaction(client, async (session) => {
+      const row = await c("mobile_users").findOne({ _id: userId, role }, { session });
+      const before = row?.status;
+      if (!before || before === "deleted") return false;
       const t = new Date(now());
-      await client.query("UPDATE mobile_users SET status = $2, updated_at = $3 WHERE id = $1", [
-        userId,
-        body.status,
-        t,
-      ]);
+      await c("mobile_users").updateOne(
+        { _id: userId },
+        { $set: { status: body.status, updated_at: t } },
+        { session },
+      );
       if (body.status === "blocked") {
-        await client.query(
-          "UPDATE mobile_sessions SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL",
-          [userId, t],
+        await c("mobile_sessions").updateMany(
+          { user_id: userId, revoked_at: null },
+          { $set: { revoked_at: t } },
+          { session },
         );
       }
       await h.writeAudit(
-        client,
+        session,
         user,
         id,
         `${role}.${body.status === "blocked" ? "blocked" : "unblocked"}`,
@@ -214,70 +265,81 @@ function createAdminRecords({ pool, now = Date.now }) {
         userId,
         { before: { status: before }, after: { status: body.status }, reason: body.reason ?? null },
       );
-      await client.query("COMMIT");
-      return h.reply(res, 200, { id: userId, accountStatus: body.status }, id);
-    } catch (error) {
-      await client.query("ROLLBACK").catch(() => {});
-      throw error;
-    } finally {
-      client.release();
-    }
+      return true;
+    });
+    if (!found) return h.fail(res, 404, "not_found", "Account not found.", id);
+    return h.reply(res, 200, { id: userId, accountStatus: body.status }, id);
   }
 
   async function listSubscriptions(url, res, user, id, h) {
     if (!can(user, "subscriptions.read")) return deny(h, res, id, "view subscriptions");
-    const params = [new Date(now()), oneOf(url, "status", ["active", "expired", "cancelled"])];
-    const base = `
-      WITH s AS (
-        SELECT sub.id, COALESCE(NULLIF(bz.business_name, ''), NULLIF(u.display_name, ''), '(no name)') AS name,
-               sub.plan_name, sub.starts_at, sub.expires_at, sub.contact_limit,
-               CASE WHEN sub.cancelled_at IS NOT NULL THEN 'cancelled'
-                    WHEN sub.starts_at <= $1 AND sub.expires_at > $1 THEN 'active'
-                    ELSE 'expired' END AS status,
-               (SELECT count(*)::int FROM contact_events e WHERE e.subscription_id = sub.id) AS used
-        FROM subscriptions sub
-        JOIN mobile_users u ON u.id = sub.business_id
-        LEFT JOIN businesses bz ON bz.user_id = u.id)
-      SELECT * FROM s WHERE $2::text IS NULL OR status = $2`;
+    const t = new Date(now());
+    const status = oneOf(url, "status", ["active", "expired", "cancelled"]);
     return page(
       res,
       id,
       h,
-      `${base} ORDER BY id DESC`,
-      params,
-      `SELECT count(*)::int AS total FROM (${base}) q`,
-      params,
+      "subscriptions",
+      [
+        { $lookup: { from: "mobile_users", localField: "business_id", foreignField: "_id", as: "user" } },
+        { $unwind: "$user" },
+        { $lookup: { from: "businesses", localField: "business_id", foreignField: "_id", as: "bz" } },
+        { $unwind: { path: "$bz", preserveNullAndEmptyArrays: true } },
+        {
+          $addFields: {
+            name: nameOf,
+            status: {
+              $cond: [
+                { $ne: [{ $ifNull: ["$cancelled_at", null] }, null] },
+                "cancelled",
+                {
+                  $cond: [
+                    { $and: [{ $lte: ["$starts_at", t] }, { $gt: ["$expires_at", t] }] },
+                    "active",
+                    "expired",
+                  ],
+                },
+              ],
+            },
+          },
+        },
+        ...(status ? [{ $match: { status } }] : []),
+      ],
+      { _id: -1 },
       url,
       (r) => ({
-        id: String(r.id),
+        id: String(r._id),
         businessName: r.name,
         planName: r.plan_name,
         status: r.status,
         startsAt: r.starts_at,
         expiresAt: r.expires_at,
-        contactsRemaining: r.contact_limit == null ? "unlimited" : Math.max(0, r.contact_limit - r.used),
+        contactsRemaining:
+          r.contact_limit == null ? "unlimited" : Math.max(0, r.contact_limit - r.contacted_count),
       }),
     );
   }
 
   async function listPayments(url, res, user, id, h) {
     if (!can(user, "payments.read")) return deny(h, res, id, "view payments");
-    const params = [oneOf(url, "status", ["pending", "paid", "failed", "cancelled"])];
-    const from = `FROM purchases p JOIN mobile_users u ON u.id = p.business_id
-                  LEFT JOIN businesses bz ON bz.user_id = u.id
-                  WHERE ($1::text IS NULL OR p.status = $1)`;
+    const status = oneOf(url, "status", ["pending", "paid", "failed", "cancelled"]);
     return page(
       res,
       id,
       h,
-      `SELECT p.id, COALESCE(NULLIF(bz.business_name, ''), NULLIF(u.display_name, ''), '(no name)') AS name,
-              p.plan_name, p.amount_inr, p.status, p.created_at ${from} ORDER BY p.created_at DESC, p.id`,
-      params,
-      `SELECT count(*)::int AS total ${from}`,
-      params,
+      "purchases",
+      [
+        ...(status ? [{ $match: { status } }] : []),
+        { $lookup: { from: "mobile_users", localField: "business_id", foreignField: "_id", as: "user" } },
+        { $unwind: "$user" },
+        { $lookup: { from: "businesses", localField: "business_id", foreignField: "_id", as: "bz" } },
+        { $unwind: { path: "$bz", preserveNullAndEmptyArrays: true } },
+        { $addFields: { name: nameOf } },
+      ],
+      { created_at: -1, _id: 1 },
       url,
       (r) => ({
-        reference: r.id,
+        reference: r._id,
         businessName: r.name,
         planName: r.plan_name,
         amountInr: r.amount_inr,
@@ -289,22 +351,30 @@ function createAdminRecords({ pool, now = Date.now }) {
 
   // --- plan catalogue ---
 
-  const PLAN_COLUMNS = `id, name, price_inr AS "priceInr", duration_days AS "durationDays",
-    contact_limit AS "contactLimit", benefits, recommended, is_active AS "isActive",
-    display_order AS "displayOrder", updated_at AS "updatedAt"`;
+  const planView = (p) => ({
+    id: p._id,
+    name: p.name,
+    priceInr: p.price_inr,
+    durationDays: p.duration_days,
+    contactLimit: p.contact_limit ?? null,
+    benefits: p.benefits,
+    recommended: p.recommended,
+    isActive: p.is_active,
+    displayOrder: p.display_order,
+    updatedAt: p.updated_at,
+  });
 
   async function listPlans(url, res, user, id, h) {
     if (!can(user, "subscriptions.read")) return deny(h, res, id, "view plans");
-    return page(
-      res,
-      id,
-      h,
-      `SELECT ${PLAN_COLUMNS} FROM subscription_plans ORDER BY display_order, id`,
-      [],
-      "SELECT count(*)::int AS total FROM subscription_plans",
-      [],
-      url,
-    );
+    const search = textFilter(url, "search");
+    const status = oneOf(url, "status", ["active", "inactive"]);
+    const match = {};
+    if (search) {
+      const rx = textRegex(search);
+      match.$or = [{ _id: rx }, { name: rx }];
+    }
+    if (status) match.is_active = status === "active";
+    return page(res, id, h, "subscription_plans", [{ $match: match }], { display_order: 1, _id: 1 }, url, planView);
   }
 
   async function createPlan(body, res, user, id, h) {
@@ -331,29 +401,33 @@ function createAdminRecords({ pool, now = Date.now }) {
       recommended: body.recommended === true,
       displayOrder: body.displayOrder ?? 0,
     };
-    const client = await pool.connect();
     try {
-      await client.query("BEGIN");
-      if (plan.recommended) await client.query("UPDATE subscription_plans SET recommended = false");
-      const created = await client.query(
-        `INSERT INTO subscription_plans(id, name, price_inr, duration_days, contact_limit, benefits,
-                                        recommended, display_order, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $9) RETURNING ${PLAN_COLUMNS}`,
-        [
-          plan.id, plan.name, plan.priceInr, plan.durationDays, plan.contactLimit,
-          JSON.stringify(plan.benefits), plan.recommended, plan.displayOrder, new Date(now()),
-        ],
-      );
-      await h.writeAudit(client, user, id, "plan.created", "plan", plan.id, { after: plan });
-      await client.query("COMMIT");
-      return h.reply(res, 201, created.rows[0], id);
+      const created = await withTransaction(client, async (session) => {
+        if (plan.recommended)
+          await c("subscription_plans").updateMany({}, { $set: { recommended: false } }, { session });
+        const t = new Date(now());
+        const doc = {
+          _id: plan.id,
+          name: plan.name,
+          price_inr: plan.priceInr,
+          duration_days: plan.durationDays,
+          contact_limit: plan.contactLimit,
+          benefits: plan.benefits,
+          recommended: plan.recommended,
+          is_active: true,
+          display_order: plan.displayOrder,
+          created_at: t,
+          updated_at: t,
+        };
+        await c("subscription_plans").insertOne(doc, { session });
+        await h.writeAudit(session, user, id, "plan.created", "plan", plan.id, { after: plan });
+        return doc;
+      });
+      return h.reply(res, 201, planView(created), id);
     } catch (error) {
-      await client.query("ROLLBACK").catch(() => {});
-      if (error.code === "23505")
+      if (isDuplicateKey(error))
         return h.fail(res, 409, "already_exists", "A plan with this ID already exists.", id);
       throw error;
-    } finally {
-      client.release();
     }
   }
 
@@ -371,18 +445,10 @@ function createAdminRecords({ pool, now = Date.now }) {
     ) {
       return h.fail(res, 400, "validation", `The plan update is invalid${problem ? `: ${problem}` : ""}.`, id);
     }
-    const client = await pool.connect();
-    try {
-      await client.query("BEGIN");
-      const found = await client.query(
-        `SELECT ${PLAN_COLUMNS} FROM subscription_plans WHERE id = $1 FOR UPDATE`,
-        [planId],
-      );
-      const before = found.rows[0];
-      if (!before) {
-        await client.query("ROLLBACK");
-        return h.fail(res, 404, "not_found", "Plan not found.", id);
-      }
+    const outcome = await withTransaction(client, async (session) => {
+      const row = await c("subscription_plans").findOne({ _id: planId }, { session });
+      if (!row) return { status: 404 };
+      const before = planView(row);
       const next = {
         name: body.name?.trim() ?? before.name,
         priceInr: body.priceInr ?? before.priceInr,
@@ -393,83 +459,104 @@ function createAdminRecords({ pool, now = Date.now }) {
         isActive: body.isActive ?? before.isActive,
         displayOrder: body.displayOrder ?? before.displayOrder,
       };
-      if (next.recommended && !next.isActive) {
-        await client.query("ROLLBACK");
-        return h.fail(res, 400, "validation", "An inactive plan cannot be recommended.", id);
+      if (next.recommended && !next.isActive) return { status: 400 };
+      if (next.recommended && !before.recommended) {
+        await c("subscription_plans").updateMany(
+          { _id: { $ne: planId } },
+          { $set: { recommended: false } },
+          { session },
+        );
       }
-      if (next.recommended && !before.recommended)
-        await client.query("UPDATE subscription_plans SET recommended = false WHERE id <> $1", [planId]);
-      const changed = await client.query(
-        `UPDATE subscription_plans SET name = $2, price_inr = $3, duration_days = $4, contact_limit = $5,
-                benefits = $6::jsonb, recommended = $7, is_active = $8, display_order = $9, updated_at = $10
-         WHERE id = $1 RETURNING ${PLAN_COLUMNS}`,
-        [
-          planId, next.name, next.priceInr, next.durationDays, next.contactLimit,
-          JSON.stringify(next.benefits), next.recommended, next.isActive, next.displayOrder, new Date(now()),
-        ],
+      const t = new Date(now());
+      await c("subscription_plans").updateOne(
+        { _id: planId },
+        {
+          $set: {
+            name: next.name,
+            price_inr: next.priceInr,
+            duration_days: next.durationDays,
+            contact_limit: next.contactLimit,
+            benefits: next.benefits,
+            recommended: next.recommended,
+            is_active: next.isActive,
+            display_order: next.displayOrder,
+            updated_at: t,
+          },
+        },
+        { session },
       );
       const { updatedAt: _a, id: _b, ...beforeFields } = before;
-      await h.writeAudit(client, user, id, "plan.updated", "plan", planId, {
+      await h.writeAudit(session, user, id, "plan.updated", "plan", planId, {
         before: beforeFields,
         after: next,
       });
-      await client.query("COMMIT");
-      return h.reply(res, 200, changed.rows[0], id);
-    } catch (error) {
-      await client.query("ROLLBACK").catch(() => {});
-      throw error;
-    } finally {
-      client.release();
-    }
+      return { status: 200, body: { ...next, id: planId, updatedAt: t } };
+    });
+    if (outcome.status === 404) return h.fail(res, 404, "not_found", "Plan not found.", id);
+    if (outcome.status === 400)
+      return h.fail(res, 400, "validation", "An inactive plan cannot be recommended.", id);
+    return h.reply(res, 200, outcome.body, id);
   }
 
   // --- dashboard figures for the mobile data ---
 
   async function dashboardMobile(from, to, user) {
     const t = new Date(now());
-    const counts = (
-      await pool.query(
-        `SELECT
-           (SELECT count(*)::int FROM mobile_users WHERE role = 'worker' AND status = 'active') AS workers,
-           (SELECT count(*)::int FROM mobile_users u JOIN workers w ON w.user_id = u.id
-             WHERE u.status = 'active' AND w.available AND w.listed) AS "workersAvailable",
-           (SELECT count(*)::int FROM mobile_users WHERE role = 'business' AND status = 'active') AS businesses,
-           (SELECT count(DISTINCT business_id)::int FROM subscriptions
-             WHERE cancelled_at IS NULL AND starts_at <= $1 AND expires_at > $1) AS "activeSubscriptions"`,
-        [t],
-      )
-    ).rows[0];
+    const countOf = async (collection, pipeline) =>
+      (await c(collection).aggregate([...pipeline, { $count: "n" }]).toArray())[0]?.n ?? 0;
+    const counts = {
+      workers: await c("mobile_users").countDocuments({ role: "worker", status: "active" }),
+      workersAvailable: await countOf("workers", [
+        { $match: { available: true, listed: true } },
+        { $lookup: { from: "mobile_users", localField: "user_id", foreignField: "_id", as: "u" } },
+        { $match: { "u.status": "active" } },
+      ]),
+      businesses: await c("mobile_users").countDocuments({ role: "business", status: "active" }),
+      activeSubscriptions: await countOf("subscriptions", [
+        { $match: { cancelled_at: null, starts_at: { $lte: t }, expires_at: { $gt: t } } },
+        { $group: { _id: "$business_id" } },
+      ]),
+    };
     const metrics = [
       { key: "workers_active", label: "Active workers", value: counts.workers },
       { key: "workers_available", label: "Workers available now", value: counts.workersAvailable },
       { key: "businesses_active", label: "Active business users", value: counts.businesses },
       { key: "subscriptions_active", label: "Active subscriptions", value: counts.activeSubscriptions },
     ];
-    const growth = await pool.query(
-      `SELECT to_char(date_trunc('day', created_at), 'YYYY-MM-DD') AS period, count(*)::int AS count
-       FROM mobile_users WHERE role = 'worker' AND created_at BETWEEN $1 AND $2
-       GROUP BY 1 ORDER BY 1`,
-      [from, to],
-    );
+    const day = (field) => ({ $dateToString: { format: "%Y-%m-%d", date: field, timezone: "UTC" } });
+    const growth = await c("mobile_users")
+      .aggregate([
+        { $match: { role: "worker", created_at: { $gte: from, $lte: to } } },
+        { $group: { _id: day("$created_at"), count: { $sum: 1 } } },
+        { $sort: { _id: 1 } },
+      ])
+      .toArray();
     let revenue = [];
     if (can(user, "payments.read")) {
-      const sum = await pool.query(
-        `SELECT COALESCE(sum(amount_inr), 0)::int AS total FROM purchases
-         WHERE status = 'paid' AND settled_at BETWEEN $1 AND $2`,
-        [from, to],
-      );
-      metrics.push({ key: "revenue_period", label: "Revenue in period (INR)", value: sum.rows[0].total });
+      const paid = { status: "paid", settled_at: { $gte: from, $lte: to } };
+      const sum = await c("purchases")
+        .aggregate([{ $match: paid }, { $group: { _id: null, total: { $sum: "$amount_inr" } } }])
+        .toArray();
+      metrics.push({
+        key: "revenue_period",
+        label: "Revenue in period (INR)",
+        value: sum[0]?.total ?? 0,
+      });
       revenue = (
-        await pool.query(
-          `SELECT to_char(date_trunc('day', settled_at), 'YYYY-MM-DD') AS period,
-                  sum(amount_inr)::int AS "amountInr"
-           FROM purchases WHERE status = 'paid' AND settled_at BETWEEN $1 AND $2
-           GROUP BY 1 ORDER BY 1`,
-          [from, to],
-        )
-      ).rows;
+        await c("purchases")
+          .aggregate([
+            { $match: paid },
+            { $group: { _id: day("$settled_at"), amountInr: { $sum: "$amount_inr" } } },
+            { $sort: { _id: 1 } },
+          ])
+          .toArray()
+      ).map((r) => ({ period: r._id, amountInr: r.amountInr }));
     }
-    return { metrics, workerGrowth: growth.rows, subscriptionRevenue: revenue };
+    return {
+      metrics,
+      workerGrowth: growth.map((r) => ({ period: r._id, count: r.count })),
+      subscriptionRevenue: revenue,
+    };
   }
 
   // Returns a promise when the route is one of ours, otherwise null.

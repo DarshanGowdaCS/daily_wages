@@ -3,15 +3,15 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:my_app/account_api.dart';
-import 'package:my_app/account_ui.dart';
-import 'package:my_app/app_state.dart';
-import 'package:my_app/main.dart';
-import 'package:my_app/models.dart';
-import 'package:my_app/photo_picker.dart';
-import 'package:my_app/profile_widgets.dart';
-import 'package:my_app/session_store.dart';
-import 'package:my_app/subscription_api.dart';
+import 'package:zludo/account_api.dart';
+import 'package:zludo/account_ui.dart';
+import 'package:zludo/app_state.dart';
+import 'package:zludo/main.dart';
+import 'package:zludo/models.dart';
+import 'package:zludo/photo_picker.dart';
+import 'package:zludo/profile_widgets.dart';
+import 'package:zludo/session_store.dart';
+import 'package:zludo/subscription_api.dart';
 
 const _unavailable =
     'This service is not available yet. Please try again later.';
@@ -164,7 +164,7 @@ Future<void> _open(
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 2.5;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(KaamNowApp(state: _state));
+  await tester.pumpWidget(ZludoApp(state: _state));
   await tester.pumpAndSettle();
   await tester.tap(
     find.byIcon(

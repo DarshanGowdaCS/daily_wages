@@ -3,11 +3,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:my_app/account_api.dart';
-import 'package:my_app/http_backend.dart';
-import 'package:my_app/job_request.dart';
-import 'package:my_app/models.dart';
-import 'package:my_app/worker_directory.dart';
+import 'package:zludo/account_api.dart';
+import 'package:zludo/http_backend.dart';
+import 'package:zludo/job_request.dart';
+import 'package:zludo/models.dart';
+import 'package:zludo/worker_directory.dart';
 
 Map<String, Object?> _wire({
   String id = 'r1',

@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:my_app/http_backend.dart';
+import 'package:zludo/http_backend.dart';
 
 late Process _node;
 late String _base;

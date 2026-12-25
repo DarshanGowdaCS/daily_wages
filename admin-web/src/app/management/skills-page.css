@@ -500,3 +500,84 @@ td {
     animation: none;
   }
 }
+.skill-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.skill-thumb {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 8px;
+  object-fit: cover;
+  background: #f3f5f8;
+}
+.skill-thumb.empty {
+  display: inline-grid;
+  place-items: center;
+  color: #929dab;
+  font-size: 12px;
+  font-weight: 700;
+}
+.image-field {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border: 1px dashed #d5dce5;
+  border-radius: 9px;
+}
+.image-field b,
+.image-field small {
+  display: block;
+}
+.image-field b {
+  color: #344356;
+  font-size: 10px;
+}
+.image-field small {
+  margin: 3px 0 8px;
+  color: #929dab;
+  font-size: 9px;
+}
+.image-preview {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  border-radius: 10px;
+  object-fit: cover;
+  background: #f3f5f8;
+}
+.image-preview.empty {
+  display: grid;
+  place-items: center;
+  color: #929dab;
+  font-size: 9px;
+}
+.image-pick {
+  display: inline-block;
+  padding: 7px 11px;
+  border: 1px solid #e0e6ed;
+  border-radius: 6px;
+  background: white;
+  color: #53657b;
+  font-size: 9px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.image-pick input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.image-pick:focus-within {
+  outline: 2px solid #2864d8;
+}
+.image-error {
+  display: block;
+  margin-top: 6px;
+  color: #b3362f;
+  font-size: 9px;
+}

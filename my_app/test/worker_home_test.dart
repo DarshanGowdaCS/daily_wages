@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:my_app/app_state.dart';
-import 'package:my_app/main.dart';
-import 'package:my_app/models.dart';
-import 'package:my_app/session_store.dart';
-import 'package:my_app/worker_api.dart';
+import 'package:zludo/app_state.dart';
+import 'package:zludo/main.dart';
+import 'package:zludo/models.dart';
+import 'package:zludo/session_store.dart';
+import 'package:zludo/worker_api.dart';
 
 class _Api implements WorkerApi {
   bool fail = false;
@@ -47,7 +47,7 @@ Future<void> _openHome(WidgetTester tester) async {
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 2.5;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(KaamNowApp(state: _state));
+  await tester.pumpWidget(ZludoApp(state: _state));
   await tester.pumpAndSettle();
 }
 

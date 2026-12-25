@@ -1,4 +1,4 @@
-# KaamNow Project Audit (Day 1, 2026-12-24)
+# Zludo Project Audit (Day 1, 2026-12-24)
 
 Scope: `my_app/` (Flutter), `server/` (Node API), `admin-web/` (Angular), Docker files at the repo root.
 Method: source inspection plus tests actually executed on 2026-12-24. Nothing here is claimed to work unless it was traced to code that calls a real backend, or executed.
@@ -10,7 +10,7 @@ Effort scale: S (hours), M (about a day), L (several days), XL (a week or more).
 |---|---|
 | `flutter analyze` (my_app) | No issues |
 | `flutter test` (my_app) | 286 passed |
-| Backend `npm test` (server) | 15 passed, 1 skipped (DB test needs `KAAMNOW_TEST_DATABASE_URL`) |
+| Backend `npm test` (server) | 15 passed, 1 skipped (DB test needs `ZLUDO_TEST_DATABASE_URL`) |
 | Backend DB integration test against a throwaway PostgreSQL 17 database | 1 passed |
 | Angular `npm test` (Vitest) | 6 passed |
 | Angular production build (Docker image build) | Succeeded |

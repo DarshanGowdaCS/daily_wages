@@ -3,15 +3,15 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:my_app/app_state.dart';
-import 'package:my_app/http_backend.dart';
-import 'package:my_app/job_request.dart';
-import 'package:my_app/main.dart';
-import 'package:my_app/models.dart';
-import 'package:my_app/screens/business/worker_card.dart';
-import 'package:my_app/session_store.dart';
-import 'package:my_app/skill_widgets.dart';
-import 'package:my_app/worker_directory.dart';
+import 'package:zludo/app_state.dart';
+import 'package:zludo/http_backend.dart';
+import 'package:zludo/job_request.dart';
+import 'package:zludo/main.dart';
+import 'package:zludo/models.dart';
+import 'package:zludo/screens/business/worker_card.dart';
+import 'package:zludo/session_store.dart';
+import 'package:zludo/skill_widgets.dart';
+import 'package:zludo/worker_directory.dart';
 
 import 'dev_backend.dart';
 
@@ -55,7 +55,7 @@ Future<void> _show(WidgetTester tester, AppState state) async {
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 2.5;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(KaamNowApp(state: state));
+  await tester.pumpWidget(ZludoApp(state: state));
   await _settle(tester);
 }
 

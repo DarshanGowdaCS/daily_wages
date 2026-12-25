@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:my_app/models.dart';
-import 'package:my_app/strings_find.dart';
-import 'package:my_app/strings_request.dart';
-import 'package:my_app/strings_subscription.dart';
+import 'package:zludo/models.dart';
+import 'package:zludo/strings_find.dart';
+import 'package:zludo/strings_request.dart';
+import 'package:zludo/strings_subscription.dart';
 
 void main() {
   final placeholder = RegExp(r'\{\w+\}');

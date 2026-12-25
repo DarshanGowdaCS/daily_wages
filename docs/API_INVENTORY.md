@@ -6,7 +6,7 @@ Source: `server/server.js`, `server/admin/api.js`. Auth column: "dev token" = `A
 
 | Method | Path | Auth | Purpose | Used by Flutter | Notes |
 |---|---|---|---|---|---|
-| GET | `/skills` | dev token | Skill catalog; PostgreSQL-backed when the admin DB is configured, else built-in list | `HttpWorkerDirectory.fetchSkills` | Returns only active, mobile-supported skills |
+| GET | `/skills` | dev token | Skill catalog; MongoDB-backed when the admin DB is configured, else built-in list | `HttpWorkerDirectory.fetchSkills` | Returns only active, mobile-supported skills |
 | POST | `/workers/search` | business | Search by `skillIds`, `latitude`, `longitude`, `radiusKm` (5/10/20), `cursor`, `pageSize` | `HttpWorkerDirectory` | Ignores unknown skill ids; only listed, available workers; position rounded to 0.01 degree; no phone number |
 | GET | `/subscription` | business | State: notSubscribed, active, expired, cancelled, paymentPending | `HttpSubscriptionApi` | |
 | GET | `/subscription/plans` | business | Plans (id, name, priceInr, durationDays, contactLimit, benefits) | `HttpSubscriptionApi` | Constant in code |
@@ -20,7 +20,7 @@ Source: `server/server.js`, `server/admin/api.js`. Auth column: "dev token" = `A
 | POST | `/requests/:id/cancel` / `accept` / `decline` | business / worker | Settle request | `HttpRequestApi` | |
 | POST | `/webhooks/payment` | HMAC `x-signature` | Provider event; amount verified; only path that activates a plan | provider | Refused when `PAYMENT_WEBHOOK_SECRET` is unset |
 
-## Admin API (`/api/admin/v1`, PostgreSQL)
+## Admin API (`/api/admin/v1`, MongoDB)
 
 | Method | Path | Permission | Notes |
 |---|---|---|---|

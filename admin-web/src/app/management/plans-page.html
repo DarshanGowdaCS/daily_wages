@@ -25,6 +25,23 @@
     </div>
   }
   <section class="catalog-card">
+    <div class="toolbar">
+      <form class="search" (ngSubmit)="applyFilters()">
+        <ng-icon name="lucideSearch" size="16" />
+        <input name="search" aria-label="Search plans" placeholder="Search plan name or ID"
+          [ngModel]="search()" (ngModelChange)="search.set($event)" />
+        <button type="submit">Search</button>
+      </form>
+      <label>
+        Status
+        <select aria-label="Filter plans by status" [ngModel]="status()"
+          (ngModelChange)="status.set($event); applyFilters()">
+          <option value="">All</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
+      </label>
+    </div>
     @if (loading()) {
       <div class="loading-list">
         <span></span><span></span><span></span><span></span><span></span>
@@ -39,8 +56,8 @@
     } @else if (result(); as page) {
       @if (!page.items.length) {
         <div class="state">
-          <h2>No plans yet</h2>
-          <p>Add a plan so businesses can subscribe.</p>
+          <h2>No plans found</h2>
+          <p>Try changing the search or status filter.</p>
         </div>
       } @else {
         <div class="table-scroll">
@@ -86,6 +103,13 @@
           </table>
         </div>
       }
+      <div class="pagination">
+        <span>{{ page.total }} total <small>· Page {{ pageIndex() + 1 }}</small></span>
+        <div>
+          <button (click)="previous()" [disabled]="pageIndex() === 0 || loading()" aria-label="Previous page">‹</button>
+          <button (click)="next()" [disabled]="!page.nextCursor || loading()" aria-label="Next page">›</button>
+        </div>
+      </div>
     }
   </section>
 

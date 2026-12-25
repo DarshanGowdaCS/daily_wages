@@ -1,0 +1,14 @@
+{
+  "workers": 50000,
+  "queries": 300,
+  "avgResultsPerQuery": 6.3,
+  "ms": {
+    "p50": "1.0",
+    "p95": "2.2",
+    "p99": "2.8",
+    "max": "4.9"
+  },
+  "usesGeoIndex": true,
+  "docsExamined": 195,
+  "keysExamined": 166
+}

@@ -1,23 +1,21 @@
 "use strict";
-// Runs only when KAAMNOW_TEST_DATABASE_URL points at a throwaway PostgreSQL database.
+// Runs only when ZLUDO_TEST_MONGODB_URI points at a throwaway MongoDB database.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const { createServer } = require("../server");
-const { createAdminPool } = require("../admin/database");
-const { migrate } = require("../admin/migrate");
-const { createPostgresStore } = require("./store-pg");
+const { openTestDatabase, testUri } = require("../mongo/test-support");
+const { createMongoStore } = require("./store-mongo");
 const { createMobileAuth } = require("./auth");
 
-const databaseUrl = process.env.KAAMNOW_TEST_DATABASE_URL;
 const SECRET = "test-webhook-secret";
 
 test(
-  "PostgreSQL mobile API: sign-in, worker profile, search, subscription and contact limits",
-  { skip: !databaseUrl },
+  "MongoDB mobile API: sign-in, worker profile, search, subscription and contact limits",
+  { skip: !testUri },
   async (t) => {
-    const pool = createAdminPool({ DATABASE_URL: databaseUrl, DATABASE_POOL_SIZE: "4" });
-    await migrate(pool);
+    const database = await openTestDatabase();
+    const { client, db } = database;
     const clock = { t: Date.now() };
     const now = () => clock.t;
     const codes = new Map();
@@ -25,9 +23,10 @@ test(
       name: "test",
       send: async (phone, code) => codes.set(phone, code),
     };
-    const store = createPostgresStore({ pool, now });
+    const store = createMongoStore({ client, db, now });
     const mobileAuth = createMobileAuth({
-      pool,
+      client,
+      db,
       otpProvider,
       secret: crypto.randomBytes(32),
       now,
@@ -43,9 +42,9 @@ test(
     const base = `http://127.0.0.1:${server.address().port}`;
     const planId = `t${crypto.randomBytes(4).toString("hex")}`;
     t.after(async () => {
-      await pool.query("UPDATE subscription_plans SET is_active = false WHERE id = $1", [planId]);
+      await db.collection("subscription_plans").updateOne({ _id: planId }, { $set: { is_active: false } });
       await new Promise((r) => server.close(r));
-      await pool.end();
+      await database.close();
     });
 
     const call = async (method, path, { token, body, headers = {}, raw } = {}) => {
@@ -74,11 +73,19 @@ test(
     };
 
     // Plans are database rows; this one allows a single worker contact.
-    await pool.query(
-      `INSERT INTO subscription_plans(id, name, price_inr, duration_days, contact_limit)
-       VALUES ($1, 'Test one', 49, 30, 1)`,
-      [planId],
-    );
+    await db.collection("subscription_plans").insertOne({
+      _id: planId,
+      name: "Test one",
+      price_inr: 49,
+      duration_days: 30,
+      contact_limit: 1,
+      benefits: [],
+      recommended: false,
+      is_active: true,
+      display_order: 0,
+      created_at: new Date(),
+      updated_at: new Date(),
+    });
 
     // --- one-time code rules ---
     const wrongPhone = phone();
@@ -290,7 +297,7 @@ test(
     // A phone number belongs to one role, and blocked accounts cannot sign in.
     const conflict = await signIn(workerPhones[2], "business");
     assert.equal(conflict.verify.status, 409);
-    await pool.query("UPDATE mobile_users SET status = 'blocked' WHERE phone = $1", [`+91${workerPhones[2]}`]);
+    await db.collection("mobile_users").updateOne({ phone: `+91${workerPhones[2]}` }, { $set: { status: "blocked" } });
     const blocked = await signIn(workerPhones[2], "worker");
     assert.equal(blocked.verify.status, 403);
     assert.equal(

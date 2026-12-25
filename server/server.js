@@ -1,16 +1,15 @@
 "use strict";
-// KaamNow backend. Without DATABASE_URL it runs entirely in memory, with a dev
+// Zludo backend. Without MONGODB_URI it runs entirely in memory, with a dev
 // token (`business:<id>[:subscribed]` or `worker:<id>`) standing in for login, for
-// local development and end-to-end tests. With DATABASE_URL, workers, plans,
-// subscriptions and contact usage live in PostgreSQL and users sign in with a
+// local development and end-to-end tests. With MONGODB_URI, workers, plans,
+// subscriptions and contact usage live in MongoDB and users sign in with a
 // phone one-time code. Subscriptions become active only through a verified payment.
 const http = require("node:http");
 const crypto = require("node:crypto");
 const { createAdminApi } = require("./admin/api");
-const { createAdminPool } = require("./admin/database");
-const { migrate } = require("./admin/migrate");
+const { openDatabase, prepareDatabase } = require("./admin/database");
 const { createMemoryStore } = require("./mobile/store-memory");
-const { createPostgresStore } = require("./mobile/store-pg");
+const { createMongoStore } = require("./mobile/store-mongo");
 const { createMobileAuth } = require("./mobile/auth");
 const { createMobileAccount } = require("./mobile/account");
 const { createOtpProvider } = require("./mobile/otp-provider");
@@ -838,18 +837,19 @@ module.exports = { createServer, SKILLS, DEFAULT_PLANS };
 if (require.main === module) {
   const fixtures = require("./dev-workers.json");
   async function start() {
-    const pool = createAdminPool();
+    const database = await openDatabase();
     let adminApi = null;
     let store;
     let mobileAuth = null;
     const production = process.env.NODE_ENV === "production";
-    if (pool) {
+    if (database) {
       if (production && !process.env.ADMIN_ORIGIN) {
         throw new Error("ADMIN_ORIGIN is required in production.");
       }
-      await migrate(pool);
-      adminApi = createAdminApi({ pool });
-      store = createPostgresStore({ pool });
+      await prepareDatabase(database.db);
+      const { client, db, media } = database;
+      adminApi = createAdminApi({ client, db, media });
+      store = createMongoStore({ client, db });
       if (process.env.SEED_DEV_WORKERS === "true") {
         if (production) throw new Error("SEED_DEV_WORKERS is not allowed in production.");
         await store.seedDevWorkers(fixtures);
@@ -860,10 +860,11 @@ if (require.main === module) {
       if (secretSource && otpProvider) {
         const secret = crypto
           .createHmac("sha256", secretSource)
-          .update("kaamnow-mobile-auth-v1")
+          .update("zludo-mobile-auth-v1")
           .digest();
         mobileAuth = createMobileAuth({
-          pool,
+          client,
+          db,
           otpProvider,
           secret,
           log: (line) => console.log(line),
@@ -879,26 +880,26 @@ if (require.main === module) {
       store,
       mobileAuth,
       mobileAccount: mobileAuth
-        ? createMobileAccount({ pool, auth: mobileAuth, log: (line) => console.log(line) })
+        ? createMobileAccount({ db: database.db, auth: mobileAuth, media: database.media, log: (line) => console.log(line) })
         : null,
       ttlSeconds: Number(process.env.REQUEST_TTL_SECONDS ?? 120),
       paymentWebhookSecret: process.env.PAYMENT_WEBHOOK_SECRET,
       adminApi,
       // With a database, only real sessions are accepted; dev tokens are for the in-memory mode.
-      allowDevTokens: !production && !pool,
+      allowDevTokens: !production && !database,
       log: (line) => console.log(line),
     });
     const port = Number(process.env.PORT ?? 8080);
     const host = process.env.HOST ?? "127.0.0.1";
-    server.on("close", () => pool?.end());
+    server.on("close", () => database?.close());
     server.listen(port, host, () =>
       console.log(
-        `KaamNow backend listening at http://${host}:${server.address().port}`,
+        `Zludo backend listening at http://${host}:${server.address().port}`,
       ),
     );
   }
   start().catch((error) => {
-    console.error("KaamNow backend startup failed:", error.message);
+    console.error("Zludo backend startup failed:", error.message);
     process.exitCode = 1;
   });
 }

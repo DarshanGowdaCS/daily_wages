@@ -1,11 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:my_app/account_api.dart';
-import 'package:my_app/job_request.dart';
-import 'package:my_app/models.dart';
-import 'package:my_app/request_flow.dart';
-import 'package:my_app/worker_directory.dart';
+import 'package:zludo/account_api.dart';
+import 'package:zludo/job_request.dart';
+import 'package:zludo/models.dart';
+import 'package:zludo/request_flow.dart';
+import 'package:zludo/worker_directory.dart';
 
 import 'fake_request_api.dart';
 

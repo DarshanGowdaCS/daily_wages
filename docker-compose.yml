@@ -1,15 +1,56 @@
+name: zludo
 services:
+  # Primary database. A single-node replica set (needed for transactions) with
+  # authentication. It is not published to the host; only the api reaches it.
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/mongo/entrypoint.sh"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: zludo_root
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD in .env (openssl rand -hex 24)}
+    volumes:
+      - mongo:/data/db
+      - mongo_config:/data/configdb
+      - ./mongo:/mongo:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet -u zludo_root -p \"$$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval 'db.hello().ok' || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # Runs once per start: initiates the replica set and ensures the
+  # least-privilege application role and user. Safe to repeat.
+  mongo-init:
+    image: mongo:7
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: "no"
+    environment:
+      MONGO_APP_USER: zludo_app
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?Set MONGO_APP_PASSWORD in .env (openssl rand -hex 24)}
+      MONGO_DATABASES: zludo,zludo_test,zludo_migration_test,zludo_demo
+      MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+    volumes:
+      - ./mongo:/mongo:ro
+    entrypoint:
+      - /bin/sh
+      - -c
+      - mongosh --quiet "mongodb://zludo_root:$$MONGO_ROOT_PASSWORD@mongo:27017/admin?authSource=admin" --file /mongo/init.js
+
+  # Legacy store. Kept (never deleted) as the migration source and rollback copy.
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: kaamnow_dev
-      POSTGRES_USER: kaamnow_dev
+      POSTGRES_DB: zludo
+      POSTGRES_USER: zludo
       POSTGRES_PASSWORD: local_dev_only_change_me
     volumes:
-      - kaamnow_postgres:/var/lib/postgresql/data
+      - postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U kaamnow_dev -d kaamnow_dev"]
+      test: ["CMD-SHELL", "pg_isready -U zludo -d zludo"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -20,8 +61,18 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      mongo:
+        condition: service_healthy
+      mongo-init:
+        condition: service_completed_successfully
+    volumes:
+      - media:/data/media
     environment:
-      DATABASE_URL: postgres://kaamnow_dev:local_dev_only_change_me@postgres:5432/kaamnow_dev
+      MONGODB_URI: mongodb://zludo_app:${MONGO_APP_PASSWORD}@mongo:27017/zludo?replicaSet=rs0&authSource=admin
+      MONGODB_DB: zludo
+      MEDIA_DIR: /data/media
+      # Only used by the one-off migration script (npm run migrate:pg-to-mongo).
+      LEGACY_DATABASE_URL: postgres://zludo:local_dev_only_change_me@postgres:5432/zludo
       ADMIN_ORIGIN: http://127.0.0.1:8081,http://localhost:8081
       ADMIN_ENCRYPTION_KEY: ${ADMIN_ENCRYPTION_KEY:?Set ADMIN_ENCRYPTION_KEY in .env (openssl rand -hex 32)}
       HOST: 0.0.0.0
@@ -47,4 +98,7 @@ services:
       - "127.0.0.1:8081:80"
 
 volumes:
-  kaamnow_postgres:
+  postgres:
+  mongo:
+  mongo_config:
+  media:

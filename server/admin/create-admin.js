@@ -2,7 +2,7 @@
 
 const readline = require("node:readline");
 const crypto = require("node:crypto");
-const { createAdminPool } = require("./database");
+const { openDatabase, prepareDatabase } = require("./database");
 const {
   encryptMfaSecret,
   encryptionKey,
@@ -63,8 +63,9 @@ function ask(question, { secret = false } = {}) {
 }
 
 async function main() {
-  const pool = createAdminPool();
-  if (!pool) throw new Error("DATABASE_URL is required.");
+  const database = await openDatabase();
+  if (!database) throw new Error("MONGODB_URI is required.");
+  await prepareDatabase(database.db);
   const key = encryptionKey();
   try {
     const email = (await ask("Administrator email: ")).trim().toLowerCase();
@@ -80,28 +81,30 @@ async function main() {
     const secret = newMfaSecret();
     const id = crypto.randomUUID();
     const permissions = permissionsFor("super_admin");
-    const result = await pool.query(
-      `
-      INSERT INTO admin_users(id, email, display_name, role, permissions, password_hash, mfa_secret_encrypted)
-      VALUES ($1,$2,$3,'super_admin',$4,$5,$6)
-      RETURNING id`,
-      [
-        id,
-        email,
-        displayName,
-        permissions,
-        passwordHash,
-        encryptMfaSecret(secret, key),
-      ],
-    );
-    const uri = `otpauth://totp/${encodeURIComponent(`KaamNow:${email}`)}?secret=${secret}&issuer=KaamNow&algorithm=SHA1&digits=6&period=30`;
-    console.log(`Created super administrator ${result.rows[0].id}.`);
+    const now = new Date();
+    await database.db.collection("admin_users").insertOne({
+      _id: id,
+      email,
+      display_name: displayName,
+      role: "super_admin",
+      permissions,
+      password_hash: passwordHash,
+      mfa_secret_encrypted: encryptMfaSecret(secret, key),
+      is_active: true,
+      failed_login_count: 0,
+      locked_until: null,
+      last_login_at: null,
+      created_at: now,
+      updated_at: now,
+    });
+    const uri = `otpauth://totp/${encodeURIComponent(`Zludo:${email}`)}?secret=${secret}&issuer=Zludo&algorithm=SHA1&digits=6&period=30`;
+    console.log(`Created super administrator ${id}.`);
     console.log(
       "Add this one-time authenticator setup URI to an authenticator app now; the secret cannot be viewed again:",
     );
     console.log(uri);
   } finally {
-    await pool.end();
+    await database.close();
   }
 }
 

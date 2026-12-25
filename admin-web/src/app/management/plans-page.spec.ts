@@ -57,6 +57,44 @@ describe('PlansPage', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('button.edit')).toBeNull();
   });
 
+  it('sends filters and follows pagination cursors', () => {
+    const fixture = open(['subscriptions.read']);
+    const page = fixture.componentInstance;
+    page.search.set(' Month ');
+    page.status.set('active');
+    page.applyFilters();
+    const first = http.expectOne((r) => r.url === '/api/admin/v1/plans');
+    expect(first.request.params.get('search')).toBe('Month');
+    expect(first.request.params.get('status')).toBe('active');
+    first.flush({ items: [plan], nextCursor: '1', total: 2 });
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Page 1');
+    page.next();
+    const second = http.expectOne((r) => r.url === '/api/admin/v1/plans');
+    expect(second.request.params.get('cursor')).toBe('1');
+    second.flush({ items: [{ ...plan, id: 'annual' }], nextCursor: null, total: 2 });
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Page 2');
+    page.previous();
+    const previous = http.expectOne((r) => r.url === '/api/admin/v1/plans');
+    expect(previous.request.params.has('cursor')).toBe(false);
+    previous.flush({ items: [plan], nextCursor: '1', total: 2 });
+  });
+
+  it('ignores a stale response after applying another filter', () => {
+    const fixture = open(['subscriptions.read']);
+    const page = fixture.componentInstance;
+    page.search.set('first');
+    page.applyFilters();
+    const first = http.expectOne((r) => r.params.get('search') === 'first');
+    page.search.set('second');
+    page.applyFilters();
+    const second = http.expectOne((r) => r.params.get('search') === 'second');
+    second.flush({ items: [{ ...plan, name: 'Second' }], nextCursor: null, total: 1 });
+    first.flush({ items: [{ ...plan, name: 'First' }], nextCursor: null, total: 1 });
+    expect(page.result()?.items[0].name).toBe('Second');
+  });
+
   it('saves edits with a PATCH of the changed plan only', () => {
     const fixture = open(['subscriptions.read', 'subscriptions.write']);
     const page = fixture.componentInstance;

@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:my_app/location_gate.dart';
+import 'package:zludo/location_gate.dart';
 
 class _Access extends LocationAccess {
   DeviceFix fix = (latitude: 12.9716, longitude: 77.5946, accuracyMeters: 10);
@@ -80,7 +80,7 @@ void main() {
   });
 
   group('system dialog to turn location on', () {
-    const channel = MethodChannel('com.tkm.ownapp/location_settings');
+    const channel = MethodChannel('com.zludo.app/location_settings');
 
     Future<EnableResult> ask(Future<Object?> Function() reply) async {
       TestWidgetsFlutterBinding.ensureInitialized();

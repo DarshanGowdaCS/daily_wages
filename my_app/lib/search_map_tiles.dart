@@ -19,7 +19,7 @@ class TileMapProvider extends SearchMapProvider {
   const TileMapProvider({
     required this.urlTemplate,
     required this.attribution,
-    this.userAgentPackageName = 'com.kaamnow.app',
+    this.userAgentPackageName = 'com.zludo.app',
     this.tileProvider,
   });
 
