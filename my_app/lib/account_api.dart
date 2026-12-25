@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'models.dart';
@@ -176,6 +177,24 @@ abstract class AccountApi {
   });
 
   Future<String?> submitSupportReport(String message);
+}
+
+/// Offline demo: names are accepted and the picture is kept in memory as a
+/// data URL instead of being uploaded.
+class DemoProfileApi extends UnavailableAccountApi implements ProfileNameApi {
+  const DemoProfileApi();
+
+  @override
+  Future<void> saveName(String name) async {}
+
+  @override
+  Future<String> uploadProfilePhoto(
+    Uint8List bytes, {
+    required String mimeType,
+  }) async => 'data:$mimeType;base64,${base64Encode(bytes)}';
+
+  @override
+  Future<void> removeProfilePhoto() async {}
 }
 
 class UnavailableAccountApi implements AccountApi {

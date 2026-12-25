@@ -172,19 +172,6 @@ void main() {
     expect(find.text('Delete Account'), findsOneWidget);
   });
 
-  testWidgets('Login asks the user to switch location on', (tester) async {
-    await _openApp(tester);
-    _location.serviceOn = false;
-    await loginFlow(tester, 'I Want to Work', stopAtPhone: true);
-    expect(find.text('📍 Turn on location'), findsOneWidget);
-    expect(find.byKey(const Key('otp_field')), findsNothing);
-
-    _location.serviceOn = true;
-    await tester.tap(find.text("I'VE DONE IT"));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('otp_field')), findsOneWidget);
-  });
-
   testWidgets('Business can log out from the profile', (tester) async {
     await _openApp(tester);
     await _login(tester, 'I Need Workers');

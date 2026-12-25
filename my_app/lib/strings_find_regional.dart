@@ -7,6 +7,12 @@ _Regional _r(String mr, String bn, String gu) => (mr: mr, bn: bn, gu: gu);
 /// Marathi, Bengali and Gujarati text for the "Find Workers" and first-run
 /// screens; have native speakers review before release.
 final Map<String, _Regional> _regional = {
+  'loc_banner': _r(
+    'जवळचे व्यवसाय तुम्हाला शोधू शकतील यासाठी लोकेशन चालू करा.',
+    'কাছের ব্যবসাগুলি আপনাকে খুঁজে পেতে লোকেশন চালু করুন।',
+    'નજીકના વ્યવસાયો તમને શોધી શકે તે માટે લોકેશન ચાલુ કરો.',
+  ),
+  'loc_banner_action': _r('चालू करा', 'চালু করুন', 'ચાલુ કરો'),
   'ob_lang_title': _r(
     'तुमची भाषा निवडा',
     'আপনার ভাষা বেছে নিন',
@@ -70,7 +76,11 @@ final Map<String, _Regional> _regional = {
     'તમારા વ્યવસાયનું નામ શું છે?',
   ),
   'ob_name_hint': _r('पूर्ण नाव', 'পুরো নাম', 'પૂરું નામ'),
-  'ob_business_name_hint': _r('व्यवसायाचे नाव', 'ব্যবসার নাম', 'વ્યવસાયનું નામ'),
+  'ob_business_name_hint': _r(
+    'व्यवसायाचे नाव',
+    'ব্যবসার নাম',
+    'વ્યવસાયનું નામ',
+  ),
   'ob_name_invalid': _r(
     'अक्षरांत नाव टाका (जास्तीत जास्त 60).',
     'অক্ষরে নাম লিখুন (সর্বোচ্চ ৬০)।',

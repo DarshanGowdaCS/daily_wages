@@ -4,8 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import '../account_api.dart';
 import '../account_ui.dart';
 import '../app_state.dart';
-import '../location_gate.dart';
-import '../models.dart';
 import '../theme.dart';
 import 'otp_page.dart';
 
@@ -37,13 +35,6 @@ class _LoginPageState extends State<LoginPage> {
   Future<void> _continue() async {
     if (_busy || !_valid) return;
     final app = context.app;
-    // Workers must turn location on to be found. Businesses are asked for
-    // their area later, only when they look for workers. Doing it here means
-    // a refusal leaves nothing half-done: no code has been sent yet.
-    if (app.role != UserRole.business &&
-        (!await ensureLocationOn(context) || !mounted)) {
-      return;
-    }
     final role = app.role;
     if (role == null) return;
     setState(() {

@@ -22,6 +22,14 @@ final Map<String, Map<AppLanguage, String>> onboardingStrings = withRegional(
 );
 
 final Map<String, Map<AppLanguage, String>> _base = {
+  'loc_banner': _o(
+    'Turn on location so businesses near you can find you.',
+    'लोकेशन चालू करें ताकि पास के व्यवसाय आपको ढूंढ सकें।',
+    'ಹತ್ತಿರದ ವ್ಯಾಪಾರಗಳು ನಿಮ್ಮನ್ನು ಹುಡುಕಲು ಲೊಕೇಶನ್ ಆನ್ ಮಾಡಿ.',
+    'அருகிலுள்ள நிறுவனங்கள் உங்களைக் கண்டறிய இருப்பிடத்தை இயக்கவும்.',
+    'సమీప వ్యాపారాలు మిమ్మల్ని కనుగొనడానికి లొకేషన్ ఆన్ చేయండి.',
+  ),
+  'loc_banner_action': _o('Turn on', 'चालू करें', 'ಆನ್ ಮಾಡಿ', 'இயக்கு', 'ఆన్ చేయండి'),
   'ob_avail_needs_skills': _o(
     'Add a skill before you go available.',
     'उपलब्ध होने से पहले कोई हुनर जोड़ें।',

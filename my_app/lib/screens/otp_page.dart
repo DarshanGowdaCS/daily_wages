@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../account_api.dart';
 import '../app_state.dart';
-import '../location_gate.dart';
 import '../models.dart';
 import '../otp_widgets.dart';
 import '../theme.dart';
@@ -26,35 +25,25 @@ class OtpPage extends StatefulWidget {
 class _OtpPageState extends State<OtpPage> {
   late OtpChallenge _challenge = widget.challenge;
 
-  // The server stores the five languages it has translations for.
-  static String? _serverLanguage(AppLanguage language) => switch (language) {
-    AppLanguage.english => 'en',
-    AppLanguage.hindi => 'hi',
-    AppLanguage.kannada => 'kn',
-    AppLanguage.tamil => 'ta',
-    AppLanguage.telugu => 'te',
-    _ => null,
-  };
-
   Future<void> _verify(String code) async {
     final app = context.app;
     final api = app.authApi;
     if (api == null) {
-      // Offline demo: any code is accepted and a demo profile is used.
+      // Offline demo: any code is accepted. It is a new account, so the name
+      // and photo steps follow like they do with the server.
       app.signIn('+91 ${widget.phone}');
+      app.beginRegistration();
     } else {
       final session = await api.verifyCode(
         challengeId: _challenge.id,
         code: code,
-        language: _serverLanguage(app.language),
+        language: serverLanguageCode(app.language),
       );
       await app.signInWithSession(session);
       if (app.role == UserRole.worker) {
         // Best effort: the worker can still use the app and retry later.
         try {
           await app.loadWorkerProfile();
-          final fix = await locationAccess.currentFix();
-          await app.publishWorkerLocation(fix.latitude, fix.longitude);
         } on Object {
           // Nothing to show: the home screen loads what it can.
         }

@@ -105,43 +105,16 @@ Future<void> _openTab(WidgetTester tester, IconData icon) async {
 
 void main() {
   group('location permission', () {
-    testWidgets('denied permission asks again and can be cancelled', (
+    testWidgets('demo login does not ask for location at the phone step', (
       tester,
     ) async {
       await _openApp(tester);
+      _location.serviceOn = false;
       _location.perm = LocationPermission.denied;
       await loginFlow(tester, 'I Want to Work', stopAtPhone: true);
-      expect(find.text('📍 Allow location access'), findsOneWidget);
-      expect(find.text('APP SETTINGS'), findsNothing);
-
-      await tester.tap(find.text('CANCEL'));
-      await tester.pumpAndSettle();
-      // Refused: still on the number screen and no code was asked for.
-      expect(find.byKey(const Key('otp_field')), findsNothing);
-      expect(find.text('Enter Your Mobile Number'), findsOneWidget);
-
-      await tapContinue(tester);
-      _location.perm = LocationPermission.whileInUse;
-      await tester.tap(find.text('ALLOW'));
-      await tester.pumpAndSettle();
+      expect(find.text('📍 Turn on location'), findsNothing);
+      expect(find.text('📍 Allow location access'), findsNothing);
       expect(find.byKey(const Key('otp_field')), findsOneWidget);
-    });
-
-    testWidgets('blocked permission points to app settings', (tester) async {
-      await _openApp(tester);
-      _location.perm = LocationPermission.deniedForever;
-      await loginFlow(tester, 'I Want to Work', stopAtPhone: true);
-      expect(find.text('📍 Allow location access'), findsOneWidget);
-
-      await tester.tap(find.text('APP SETTINGS'));
-      await tester.pump();
-      expect(_location.appSettingsOpened, 1);
-
-      _location.perm = LocationPermission.always;
-      await tester.tap(find.text("I'VE DONE IT"));
-      await tester.pumpAndSettle();
-      await submitCode(tester);
-      expect(find.text('Available for Work'), findsOneWidget);
     });
 
     testWidgets('business login does not ask for location', (tester) async {

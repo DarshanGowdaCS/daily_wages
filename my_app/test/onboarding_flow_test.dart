@@ -18,6 +18,8 @@ import 'package:my_app/session_store.dart';
 import 'login_helpers.dart';
 
 class _Location extends LocationAccess {
+  bool on = true;
+
   @override
   Future<bool> hasPermission() async => true;
 
@@ -29,7 +31,7 @@ class _Location extends LocationAccess {
   Future<String?> placeName(double latitude, double longitude) async => null;
 
   @override
-  Future<bool> isServiceOn() async => true;
+  Future<bool> isServiceOn() async => on;
 
   @override
   Future<LocationPermission> permission() async => LocationPermission.always;
@@ -119,6 +121,7 @@ class _Picker extends PhotoPicker {
 }
 
 late _Auth _auth;
+late _Location _location;
 late _Account _account;
 late _Picker _picker;
 late MemorySessionStore _store;
@@ -126,7 +129,7 @@ late MemoryTokenStore _tokenStore;
 late AppState _state;
 
 Future<void> _launch(WidgetTester tester) async {
-  locationAccess = _Location();
+  locationAccess = _location;
   photoPicker = _picker;
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 2.5;
@@ -144,6 +147,7 @@ Future<void> _launch(WidgetTester tester) async {
 
 Future<void> _fresh(WidgetTester tester, {_Auth? auth}) async {
   _auth = auth ?? _Auth();
+  _location = _Location();
   _account = _Account();
   _picker = _Picker();
   _store = MemorySessionStore();
@@ -497,6 +501,46 @@ void main() {
       await tester.pump();
       // Marathi is not stored by the server yet, so nothing is sent.
       expect(_account.languages.last, 'kn');
+    });
+  });
+
+  group('worker location', () {
+    testWidgets('is not asked at the phone step', (tester) async {
+      await _fresh(tester);
+      _location.on = false;
+      await loginFlow(tester, 'I Want to Work', stopAtPhone: true);
+      expect(find.text('📍 Turn on location'), findsNothing);
+      expect(find.byKey(const Key('otp_field')), findsOneWidget);
+    });
+
+    testWidgets('a refusal on Home shows a banner that can retry', (
+      tester,
+    ) async {
+      await _fresh(tester);
+      _location.on = false;
+      await loginFlow(tester, 'I Want to Work', code: '472581');
+      await _typeName(tester, 'Ravi');
+      await tapContinue(tester);
+      await tester.tap(find.text('Skip for Now'));
+      await tester.pumpAndSettle();
+
+      // Home asks; the worker cancels and the rest of Home still works.
+      expect(find.text('📍 Turn on location'), findsOneWidget);
+      await tester.tap(find.text('CANCEL'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Turn on location so businesses near you can find you.'),
+        findsOneWidget,
+      );
+      expect(find.text('Available for Work'), findsOneWidget);
+
+      _location.on = true;
+      await tester.tap(find.text('Turn on'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Turn on location so businesses near you can find you.'),
+        findsNothing,
+      );
     });
   });
 

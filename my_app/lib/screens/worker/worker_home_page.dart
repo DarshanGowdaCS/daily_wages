@@ -6,6 +6,7 @@ import '../../skill_widgets.dart';
 import '../../theme.dart';
 import '../skills_page.dart';
 import 'job_requests_section.dart';
+import 'worker_location_banner.dart';
 
 /// Worker home: the availability switch and the worker's skills, nothing else.
 class WorkerHomePage extends StatelessWidget {
@@ -78,6 +79,7 @@ class WorkerHomePage extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        const WorkerLocationBanner(),
                         AvailabilityToggle(
                           value: app.available,
                           busy: app.availabilityBusy,

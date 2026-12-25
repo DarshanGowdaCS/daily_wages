@@ -37,7 +37,11 @@ class AppState extends ChangeNotifier {
     this.tokens,
     this.store,
   }) : workerApi = workerApi ?? const DemoWorkerApi(),
-       accountApi = accountApi ?? const UnavailableAccountApi() {
+       accountApi =
+           accountApi ??
+           (authApi == null
+               ? const DemoProfileApi()
+               : const UnavailableAccountApi()) {
     final requestApi0 = requestApi ?? const UnavailableRequestApi();
     requests = RequestCenter(requestApi0);
     incoming = IncomingRequests(requestApi0);
@@ -109,7 +113,7 @@ class AppState extends ChangeNotifier {
     'workerRating': workerRating,
     'workerJobsDone': workerJobsDone,
     'workerArea': workerArea,
-    'avatarUrl': avatarUrl,
+    'avatarUrl': avatarUrl?.startsWith('data:') == true ? null : avatarUrl,
     'allowContactSharing': allowContactSharing,
     'businessName': businessName,
     'ownerName': ownerName,
@@ -238,6 +242,12 @@ class AppState extends ChangeNotifier {
       workerName = clean;
     }
     onboarding = OnboardingStep.photo;
+    notifyListeners();
+  }
+
+  /// Starts registration for an account the offline demo just created.
+  void beginRegistration() {
+    onboarding = OnboardingStep.name;
     notifyListeners();
   }
 
