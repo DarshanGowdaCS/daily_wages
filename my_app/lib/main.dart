@@ -8,6 +8,7 @@ import 'http_backend.dart';
 import 'screens/language_page.dart';
 import 'screens/session.dart';
 import 'search_map.dart';
+import 'search_map_google.dart';
 import 'search_map_tiles.dart';
 import 'secure_token_store.dart';
 import 'session_store.dart';
@@ -22,9 +23,17 @@ const _backendUrl = String.fromEnvironment('API_BASE_URL');
 /// `--dart-define=API_TOKEN=worker:1`. Real logins will replace it.
 const _devToken = String.fromEnvironment('API_TOKEN');
 
+/// `--dart-define=GOOGLE_MAPS_API_KEY=...` shows the search on Google Maps.
+/// Without it the street map below is used.
+const _googleMapsKey = String.fromEnvironment('GOOGLE_MAPS_API_KEY');
+
 /// `--dart-define=MAP_TILE_URL=https://tiles.example.com/{z}/{x}/{y}.png`
-/// switches the search map to real streets; empty keeps the offline map.
-const _tileUrl = String.fromEnvironment('MAP_TILE_URL');
+/// picks another tile server. The default is OpenStreetMap, which restricts
+/// heavy use; production traffic needs Google Maps or a paid tile service.
+const _tileUrl = String.fromEnvironment(
+  'MAP_TILE_URL',
+  defaultValue: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+);
 const _tileCredit = String.fromEnvironment(
   'MAP_TILE_CREDIT',
   defaultValue: '© OpenStreetMap contributors',
@@ -63,7 +72,9 @@ AppState _backedState() {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (_tileUrl.isNotEmpty) {
+  if (_googleMapsKey.isNotEmpty) {
+    searchMapProvider = const GoogleMapProvider();
+  } else if (_tileUrl.isNotEmpty) {
     searchMapProvider = const TileMapProvider(
       urlTemplate: _tileUrl,
       attribution: _tileCredit,

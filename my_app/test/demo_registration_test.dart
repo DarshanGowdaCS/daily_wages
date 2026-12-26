@@ -7,7 +7,6 @@ import 'package:zludo/account_api.dart';
 import 'package:zludo/app_state.dart';
 import 'package:zludo/main.dart';
 import 'package:zludo/photo_picker.dart';
-import 'package:zludo/profile_widgets.dart';
 import 'package:zludo/session_store.dart';
 
 import 'login_helpers.dart';
@@ -66,11 +65,7 @@ void main() {
 
     await tester.tap(find.text('Take Photo'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
-    expect(find.byType(ProfileAvatar), findsWidgets);
 
-    await tapContinue(tester);
     expect(find.text('Available for Work'), findsOneWidget);
     expect(find.text("What's Your Name?"), findsNothing);
   });

@@ -117,7 +117,7 @@
     <div
       class="modal-backdrop"
       role="presentation"
-      (click)="$event.target === $event.currentTarget && !saving() && modalOpen.set(false)"
+      (click)="$event.target === $event.currentTarget && !saving() ? modalOpen.set(false) : null"
     >
       <section class="modal" role="dialog" aria-modal="true" aria-labelledby="plan-dialog-title">
         <div class="modal-head">

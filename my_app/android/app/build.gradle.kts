@@ -1,8 +1,18 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Reads GOOGLE_MAPS_API_KEY from `--dart-define`, so one setting serves Dart and Android.
+val dartDefines: Map<String, String> =
+    (project.findProperty("dart-defines") as String? ?: "")
+        .split(",")
+        .filter { it.isNotEmpty() }
+        .map { String(Base64.getDecoder().decode(it)) }
+        .associate { it.substringBefore("=") to it.substringAfter("=", "") }
 
 android {
     namespace = "com.zludo.app"
@@ -27,6 +37,7 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["googleMapsApiKey"] = dartDefines["GOOGLE_MAPS_API_KEY"] ?: ""
     }
 
     buildTypes {

@@ -615,7 +615,12 @@ function createAdminApi({ client, db, media, now = Date.now, env = process.env }
       );
     const { limit, offset } = pageArgs(url);
     const targetType = (url.searchParams.get("targetType") ?? "").slice(0, 80);
+    const search = (url.searchParams.get("search") ?? "").trim().slice(0, 100);
     const filter = targetType ? { target_type: targetType } : {};
+    if (search) {
+      const rx = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+      filter.$or = [{ action: rx }, { actor_email: rx }, { target_id: rx }];
+    }
     const total = await c("admin_audit_events").countDocuments(filter);
     const rows = await c("admin_audit_events")
       .find(filter)

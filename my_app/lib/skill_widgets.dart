@@ -210,6 +210,8 @@ class SliverSkillGrid extends StatelessWidget {
                 ? 3
                 : 2);
         final tile = (width - _kGridSpacing * (columns - 1)) / columns;
+        // The first warm-up frame can be zero wide, which the grid rejects.
+        if (tile <= 0) return const SliverToBoxAdapter();
         return SliverGrid.builder(
           itemCount: itemCount,
           itemBuilder: itemBuilder,

@@ -129,7 +129,7 @@ void main() {
   });
 
   group('worker', () {
-    testWidgets('profile fields can be edited', (tester) async {
+    testWidgets('profile name can be edited', (tester) async {
       await _openApp(tester);
       await _loginWorker(tester);
       await _openTab(tester, Icons.account_circle);
@@ -138,42 +138,15 @@ void main() {
       await _tapVisible(tester, find.text('Name'));
       await _fillDialog(tester, 'Anil Kumar');
       expect(_state.workerName, 'Anil Kumar');
-
-      await _tapVisible(tester, find.text('Experience'));
-      await _fillDialog(tester, '8');
-      expect(_state.experienceYears, 8);
-      expect(find.text('8 years'), findsOneWidget);
-
-      await _tapVisible(tester, find.text('Daily wage'));
-      await _fillDialog(tester, '950');
-      expect(_state.dailyRate, 950);
-      expect(find.text('₹950'), findsOneWidget);
-
-      await _tapVisible(tester, find.text('My area'));
-      await _fillDialog(tester, 'Gandhi Nagar');
-      expect(_state.workerArea, 'Gandhi Nagar');
-
-      await _tapVisible(tester, find.text('Work distance'));
-      await tester.drag(find.byType(Slider), const Offset(-300, 0));
-      await tester.pumpAndSettle();
-      expect(_state.workRadiusKm, lessThan(10));
+      expect(find.text('Experience'), findsNothing);
+      expect(find.text('Daily wage'), findsNothing);
     });
 
-    testWidgets('invalid wage and empty name changes are handled', (
-      tester,
-    ) async {
+    testWidgets('empty name change is ignored', (tester) async {
       await _openApp(tester);
       await _loginWorker(tester);
       await _openTab(tester, Icons.account_circle);
       await _tapVisible(tester, find.text('Edit Profile').first);
-
-      await _tapVisible(tester, find.text('Daily wage'));
-      await _fillDialog(tester, 'abc');
-      expect(_state.dailyRate, 800);
-
-      await _tapVisible(tester, find.text('Daily wage'));
-      await _fillDialog(tester, '0');
-      expect(_state.dailyRate, 800);
 
       await _tapVisible(tester, find.text('Name'));
       await _fillDialog(tester, '   ');

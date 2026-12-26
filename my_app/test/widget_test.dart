@@ -124,7 +124,7 @@ void main() {
     }
   });
 
-  testWidgets('Contact sharing stays off when the server cannot record it', (
+  testWidgets('Contact sharing switch is not on the privacy page', (
     tester,
   ) async {
     await _openApp(tester);
@@ -133,15 +133,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.account_circle));
     await tester.pumpAndSettle();
     await _tapVisible(tester, find.text('Manage Privacy & Consent'));
-    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
-
-    await tester.tap(find.byType(Switch));
-    await tester.pumpAndSettle();
-    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
-    expect(
-      find.text('This service is not available yet. Please try again later.'),
-      findsOneWidget,
-    );
+    expect(find.byType(Switch), findsNothing);
   });
 
   testWidgets('Business profile shows subscription state and renew flow', (

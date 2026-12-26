@@ -310,9 +310,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Choose from gallery'));
       await tester.pumpAndSettle();
-      expect(find.text('Preview'), findsOneWidget);
-      await tester.tap(find.text('Save'));
-      await tester.pumpAndSettle();
       expect(_state.avatarUrl, 'https://example.test/me.png');
       expect(find.text('Profile picture updated'), findsOneWidget);
     });
@@ -556,18 +553,10 @@ void main() {
   });
 
   group('consent', () {
-    testWidgets('only turns on after the server confirms', (tester) async {
+    testWidgets('has no contact sharing switch', (tester) async {
       await _open(tester);
       await _tapVisible(tester, find.text('Manage Privacy & Consent'));
-      await tester.tap(find.byType(Switch));
-      await tester.pumpAndSettle();
-      expect(_state.allowContactSharing, isFalse);
-      expect(find.text(_unavailable), findsOneWidget);
-
-      _api.consentOk = true;
-      await tester.tap(find.byType(Switch));
-      await tester.pumpAndSettle();
-      expect(_state.allowContactSharing, isTrue);
+      expect(find.byType(Switch), findsNothing);
     });
   });
 
@@ -584,10 +573,6 @@ void main() {
       await openSheet(tester);
       await tester.tap(find.text('Choose from gallery'));
       await tester.pumpAndSettle();
-      expect(find.text('Preview'), findsOneWidget);
-
-      await tester.tap(find.text('Save'));
-      await tester.pumpAndSettle();
       expect(find.text(_unavailable), findsOneWidget);
       expect(_state.avatarUrl, isNull);
     });
@@ -597,8 +582,6 @@ void main() {
       _api.uploadOk = true;
       await openSheet(tester);
       await tester.tap(find.text('Take photo'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(_state.avatarUrl, 'https://example.test/me.png');
       expect(find.text('Profile picture updated'), findsOneWidget);

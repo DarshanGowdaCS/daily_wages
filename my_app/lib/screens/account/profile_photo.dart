@@ -4,7 +4,6 @@ import '../../account_ui.dart';
 import '../../app_state.dart';
 import '../../location_gate.dart';
 import '../../photo_picker.dart';
-import '../../profile_widgets.dart';
 import '../../theme.dart';
 
 enum _PhotoAction { camera, gallery, remove }
@@ -43,9 +42,9 @@ Future<void> changeProfilePhoto(BuildContext context) async {
   if (action == null || !context.mounted) return;
   switch (action) {
     case _PhotoAction.camera:
-      await pickAndPreviewPhoto(context, PhotoSource.camera);
+      await pickAndUploadPhoto(context, PhotoSource.camera);
     case _PhotoAction.gallery:
-      await pickAndPreviewPhoto(context, PhotoSource.gallery);
+      await pickAndUploadPhoto(context, PhotoSource.gallery);
     case _PhotoAction.remove:
       await _remove(context);
   }
@@ -82,24 +81,26 @@ class _SheetOption extends StatelessWidget {
   }
 }
 
-/// Picks a picture, previews it and uploads it on Save. Returns true once the
-/// server has stored it. Permission denial and bad files show their own
+/// Picks and crops a picture, then uploads it right away. Returns true once
+/// the server has stored it. Permission denial and bad files show their own
 /// message and return false, so callers can offer another way.
-Future<bool> pickAndPreviewPhoto(
+Future<bool> pickAndUploadPhoto(
   BuildContext context,
   PhotoSource source,
 ) async {
   final messenger = ScaffoldMessenger.of(context);
-  final navigator = Navigator.of(context);
+  final app = context.app;
   final tr = context.tr;
   try {
     final photo = await photoPicker.pick(source);
     if (photo == null || !context.mounted) return false;
-    final saved = await navigator.push<bool>(
-      MaterialPageRoute<bool>(builder: (_) => PhotoPreviewScreen(photo: photo)),
+    final url = await app.accountApi.uploadProfilePhoto(
+      photo.bytes,
+      mimeType: photo.mimeType,
     );
-    if (saved == true) _snack(messenger, tr('photo_updated'));
-    return saved == true;
+    app.setAvatarUrl(url);
+    _snack(messenger, tr('photo_updated'));
+    return true;
   } on PhotoPermissionDenied {
     if (!context.mounted) return false;
     await showDialog<void>(
@@ -125,8 +126,10 @@ Future<bool> pickAndPreviewPhoto(
   } on PhotoInvalid {
     _snack(messenger, tr('photo_bad'));
     return false;
-  } on Object {
-    _snack(messenger, tr('err_generic'));
+  } on Object catch (e) {
+    if (!context.mounted) return false;
+    final message = handleAccountError(context, e);
+    _snack(messenger, message ?? tr('err_generic'));
     return false;
   }
 }
@@ -173,98 +176,4 @@ void _snack(ScaffoldMessengerState messenger, String message) {
     ..showSnackBar(
       SnackBar(behavior: SnackBarBehavior.floating, content: Text(message)),
     );
-}
-
-/// Shows the chosen picture as it will appear, and uploads it on Save.
-/// Pops true once the server has stored it.
-class PhotoPreviewScreen extends StatefulWidget {
-  const PhotoPreviewScreen({super.key, required this.photo});
-
-  final PickedPhoto photo;
-
-  @override
-  State<PhotoPreviewScreen> createState() => _PhotoPreviewScreenState();
-}
-
-class _PhotoPreviewScreenState extends State<PhotoPreviewScreen> {
-  bool _busy = false;
-  String? _error;
-
-  Future<void> _save() async {
-    final app = context.app;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final url = await app.accountApi.uploadProfilePhoto(
-        widget.photo.bytes,
-        mimeType: widget.photo.mimeType,
-      );
-      app.setAvatarUrl(url);
-      if (mounted) Navigator.pop(context, true);
-    } on Object catch (e) {
-      if (!mounted) return;
-      final message = handleAccountError(context, e);
-      if (message == null) return;
-      setState(() {
-        _busy = false;
-        _error = message;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AccountScaffold(
-      title: context.tr('preview'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: kSpaceL),
-          Center(
-            child: ClipOval(
-              child: Image.memory(
-                widget.photo.bytes,
-                width: 220,
-                height: 220,
-                cacheWidth: (220 * MediaQuery.devicePixelRatioOf(context))
-                    .round(),
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const ProfileAvatar(size: 220),
-              ),
-            ),
-          ),
-          const SizedBox(height: kSpaceXL),
-          if (_error != null) ...[
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                _error!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: kRed,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            const SizedBox(height: kSpaceM),
-          ],
-          ActionButton(
-            label: _error == null
-                ? context.tr('save')
-                : context.tr('try_again'),
-            loading: _busy,
-            onPressed: _save,
-          ),
-          const SizedBox(height: kSpaceS),
-          TextButton(
-            onPressed: _busy ? null : () => Navigator.pop(context, false),
-            child: Text(context.tr('cancel')),
-          ),
-        ],
-      ),
-    );
-  }
 }

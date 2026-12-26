@@ -419,6 +419,12 @@ class AppState extends ChangeNotifier {
       available = previous;
       ok = false;
     }
+    if (ok) {
+      // The hint under the switch tells the worker that Available means
+      // subscribed businesses may see the number.
+      allowContactSharing = value;
+      _pushProfile(allowContact: value);
+    }
     availabilityBusy = false;
     notifyListeners();
     return ok;

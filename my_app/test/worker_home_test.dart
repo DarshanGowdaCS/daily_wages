@@ -64,6 +64,18 @@ void main() {
       expect(store.data!['available'], isFalse);
     });
 
+    test(
+      'being available is what lets subscribed businesses see the number',
+      () async {
+        final app = AppState(workerApi: _Api());
+
+        expect(await app.setAvailable(false), isTrue);
+        expect(app.allowContactSharing, isFalse);
+        expect(await app.setAvailable(true), isTrue);
+        expect(app.allowContactSharing, isTrue);
+      },
+    );
+
     test('failure rolls back to the previous value', () async {
       final api = _Api()..fail = true;
       final app = AppState(workerApi: api);

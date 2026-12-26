@@ -163,7 +163,8 @@ class _PhotoPageState extends State<PhotoPage> {
     if (_picking) return;
     setState(() => _picking = true);
     try {
-      await pickAndPreviewPhoto(context, source);
+      final saved = await pickAndUploadPhoto(context, source);
+      if (saved && mounted) await _finish();
     } finally {
       if (mounted) setState(() => _picking = false);
     }
@@ -228,22 +229,16 @@ class _PhotoPageState extends State<PhotoPage> {
                 ),
               ),
               const SizedBox(height: kSpaceM),
-              if (url == null)
-                TextButton(
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size.fromHeight(52),
-                  ),
-                  onPressed: _picking ? null : _finish,
-                  child: Text(
-                    context.tr('ob_skip'),
-                    style: const TextStyle(fontSize: 16),
-                  ),
-                )
-              else
-                ActionButton(
-                  label: context.tr('ob_continue'),
-                  onPressed: _picking ? null : _finish,
+              TextButton(
+                style: TextButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
                 ),
+                onPressed: _picking ? null : _finish,
+                child: Text(
+                  context.tr('ob_skip'),
+                  style: const TextStyle(fontSize: 16),
+                ),
+              ),
             ],
           ),
         ),

@@ -95,6 +95,7 @@ Future<void> showContactSheet(
 }) {
   return showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
     backgroundColor: Colors.white,
     showDragHandle: true,
     shape: const RoundedRectangleBorder(
@@ -120,7 +121,7 @@ class _ContactSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(kSpaceL, 0, kSpaceL, kSpaceL),
         child: Column(
           mainAxisSize: MainAxisSize.min,

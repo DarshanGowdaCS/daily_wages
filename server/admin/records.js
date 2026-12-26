@@ -275,6 +275,8 @@ function createAdminRecords({ client, db, now = Date.now }) {
     if (!can(user, "subscriptions.read")) return deny(h, res, id, "view subscriptions");
     const t = new Date(now());
     const status = oneOf(url, "status", ["active", "expired", "cancelled"]);
+    const search = textFilter(url, "search");
+    const rx = search ? textRegex(search) : null;
     return page(
       res,
       id,
@@ -304,6 +306,7 @@ function createAdminRecords({ client, db, now = Date.now }) {
           },
         },
         ...(status ? [{ $match: { status } }] : []),
+        ...(rx ? [{ $match: { $or: [{ name: rx }, { plan_name: rx }] } }] : []),
       ],
       { _id: -1 },
       url,
@@ -323,6 +326,8 @@ function createAdminRecords({ client, db, now = Date.now }) {
   async function listPayments(url, res, user, id, h) {
     if (!can(user, "payments.read")) return deny(h, res, id, "view payments");
     const status = oneOf(url, "status", ["pending", "paid", "failed", "cancelled"]);
+    const search = textFilter(url, "search");
+    const rx = search ? textRegex(search) : null;
     return page(
       res,
       id,
@@ -335,6 +340,7 @@ function createAdminRecords({ client, db, now = Date.now }) {
         { $lookup: { from: "businesses", localField: "business_id", foreignField: "_id", as: "bz" } },
         { $unwind: { path: "$bz", preserveNullAndEmptyArrays: true } },
         { $addFields: { name: nameOf } },
+        ...(rx ? [{ $match: { $or: [{ name: rx }, { plan_name: rx }, { _id: rx }] } }] : []),
       ],
       { created_at: -1, _id: 1 },
       url,

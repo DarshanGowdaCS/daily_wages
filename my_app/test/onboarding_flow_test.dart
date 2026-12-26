@@ -347,7 +347,7 @@ void main() {
       expect(find.text("What's Your Name?"), findsNothing);
     });
 
-    testWidgets('a photo can be taken, previewed and saved', (tester) async {
+    testWidgets('a photo is uploaded right after cropping', (tester) async {
       await _fresh(tester);
       await loginFlow(tester, 'I Want to Work', code: '472581');
       await _typeName(tester, 'Ravi');
@@ -355,17 +355,11 @@ void main() {
 
       await tester.tap(find.text('Take Photo'));
       await tester.pumpAndSettle();
-      expect(find.text('Preview'), findsOneWidget);
-      await tester.tap(find.text('Save'));
-      await tester.pumpAndSettle();
 
       expect(_account.uploads, 1);
       expect(_state.avatarUrl, 'https://example.test/me.png');
-      // Skip is replaced by Continue once there is a picture.
-      expect(find.text('Skip for Now'), findsNothing);
-      await tapContinue(tester);
-      expect(find.text('Available for Work'), findsOneWidget);
       expect(_state.onboarding, isNull);
+      expect(find.text('Available for Work'), findsOneWidget);
     });
 
     testWidgets('a blocked camera still lets the user skip', (tester) async {

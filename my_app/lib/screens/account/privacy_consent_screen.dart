@@ -12,47 +12,11 @@ import 'request_sheet.dart';
 
 /// What the user has agreed to and how to act on their data. Withdrawing a
 /// choice here never deletes the account.
-class PrivacyConsentScreen extends StatefulWidget {
+class PrivacyConsentScreen extends StatelessWidget {
   const PrivacyConsentScreen({super.key});
 
-  @override
-  State<PrivacyConsentScreen> createState() => _PrivacyConsentScreenState();
-}
-
-class _PrivacyConsentScreenState extends State<PrivacyConsentScreen> {
-  bool _busy = false;
-
-  Future<void> _setContactSharing(bool value) async {
-    final app = context.app;
-    final messenger = ScaffoldMessenger.of(context);
-    final saved = context.tr('pc_saved');
-    setState(() => _busy = true);
-    try {
-      await app.accountApi.setConsent(
-        ConsentKind.contactSharing,
-        granted: value,
-      );
-      app.setAllowContactSharing(value);
-      if (mounted) setState(() => _busy = false);
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(behavior: SnackBarBehavior.floating, content: Text(saved)),
-        );
-    } on Object catch (e) {
-      if (!mounted) return;
-      setState(() => _busy = false);
-      final message = handleAccountError(context, e);
-      if (message == null) return;
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(behavior: SnackBarBehavior.floating, content: Text(message)),
-        );
-    }
-  }
-
   void _request(
+    BuildContext context,
     PrivacyRequestType type, {
     required String title,
     required String info,
@@ -92,47 +56,6 @@ class _PrivacyConsentScreenState extends State<PrivacyConsentScreen> {
                   : 'pc_needed',
             ),
           ),
-          if (app.role == UserRole.worker) ...[
-            const SizedBox(height: kSpaceL),
-            _Section(
-              title: context.tr('pc_choices_h'),
-              child: Padding(
-                padding: const EdgeInsets.all(kSpaceM),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            context.tr('pc_contact_t'),
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: kText,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            context.tr('pc_contact_d'),
-                            style: const TextStyle(fontSize: 14, color: kMuted),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: kSpaceM),
-                    Semantics(
-                      label: context.tr('pc_contact_t'),
-                      child: Switch(
-                        value: app.allowContactSharing,
-                        onChanged: _busy ? null : _setContactSharing,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
           const SizedBox(height: kSpaceL),
           SettingsSection(
             title: context.tr('pc_rights_h'),
@@ -150,6 +73,7 @@ class _PrivacyConsentScreenState extends State<PrivacyConsentScreen> {
                 icon: Icons.download_outlined,
                 title: context.tr('pc_access'),
                 onTap: () => _request(
+                  context,
                   PrivacyRequestType.access,
                   title: context.tr('pc_access'),
                   info: context.tr('rq_access_info'),
@@ -160,6 +84,7 @@ class _PrivacyConsentScreenState extends State<PrivacyConsentScreen> {
                 icon: Icons.edit_note_outlined,
                 title: context.tr('pc_correct'),
                 onTap: () => _request(
+                  context,
                   PrivacyRequestType.correction,
                   title: context.tr('pc_correct'),
                   info: context.tr('rq_correct_info'),
@@ -169,6 +94,7 @@ class _PrivacyConsentScreenState extends State<PrivacyConsentScreen> {
                 icon: Icons.flag_outlined,
                 title: context.tr('pc_grievance'),
                 onTap: () => _request(
+                  context,
                   PrivacyRequestType.grievance,
                   title: context.tr('pc_grievance'),
                   info: context.tr('rq_grievance_info'),

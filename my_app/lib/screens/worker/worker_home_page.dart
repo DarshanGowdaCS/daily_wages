@@ -85,6 +85,11 @@ class WorkerHomePage extends StatelessWidget {
                           busy: app.availabilityBusy,
                           onChanged: (v) => _setAvailable(context, v),
                         ),
+                        const SizedBox(height: kSpaceS),
+                        Text(
+                          context.tr('available_hint'),
+                          style: const TextStyle(fontSize: 14, color: kMuted),
+                        ),
                         const SizedBox(height: kSpaceXL),
                         const JobRequestsSection(),
                         Row(

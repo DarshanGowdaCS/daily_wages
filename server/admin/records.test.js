@@ -178,6 +178,10 @@ test(
     const pays = (await admin("GET", "/payments?status=paid&limit=100")).body.items.filter((p) => p.reference === purchase);
     assert.equal(pays.length, 1);
     assert.equal(pays[0].amountInr, 199);
+    assert.equal((await admin("GET", `/subscriptions?search=Acme ${tag}`)).body.total, 1);
+    assert.equal((await admin("GET", `/subscriptions?search=nomatch-${tag}`)).body.total, 0);
+    assert.equal((await admin("GET", `/payments?search=Acme ${tag}`)).body.total, 1);
+    assert.equal((await admin("GET", `/payments?search=nomatch-${tag}`)).body.total, 0);
 
     // Block: revokes sessions, audited; unblock restores. Bad input rejected.
     await db.collection("mobile_sessions").insertOne({

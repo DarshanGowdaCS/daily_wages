@@ -142,7 +142,7 @@
     <div
       class="modal-backdrop"
       role="presentation"
-      (click)="$event.target === $event.currentTarget && !saving() && closeModal()"
+      (click)="$event.target === $event.currentTarget && !saving() ? closeModal() : null"
     >
       <section class="modal" role="dialog" aria-modal="true" aria-labelledby="skill-dialog-title">
         <div class="modal-head">

@@ -5,7 +5,6 @@ import '../../location_activation.dart';
 import '../../location_gate.dart';
 import '../../models.dart';
 import '../../search_map.dart';
-import '../../search_map_tiles.dart';
 import '../../skill_widgets.dart';
 import '../../theme.dart';
 import '../../worker_directory.dart';
@@ -309,7 +308,7 @@ class _BusinessHomePageState extends State<BusinessHomePage>
                           ),
                         )
                       else if (area != null &&
-                          searchMapProvider is TileMapProvider)
+                          searchMapProvider is! SchematicMapProvider)
                         Padding(
                           padding: const EdgeInsets.only(top: kSpaceS),
                           child: _Hint(text: context.tr('map_pin_hint')),
