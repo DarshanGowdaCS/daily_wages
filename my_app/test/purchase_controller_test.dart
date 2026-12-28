@@ -249,7 +249,9 @@ void main() {
     });
 
     test('the store sheet being cancelled is not a failure', () async {
-      store.buyError = const StoreBillingException(StoreBillingFailure.cancelled);
+      store.buyError = const StoreBillingException(
+        StoreBillingFailure.cancelled,
+      );
       await storeController.start(plan);
       expect(storeController.phase, PurchasePhase.cancelled);
       expect(api.submitted, isEmpty);
@@ -275,18 +277,21 @@ void main() {
       expect(store.finished, isEmpty);
     });
 
-    test('when the server cannot be reached the receipt is sent again', () async {
-      api.receiptAnswers.add(const AccountApiException(AccountError.network));
-      await storeController.start(plan);
-      expect(storeController.phase, PurchasePhase.unconfirmed);
-      expect(store.finished, isEmpty);
+    test(
+      'when the server cannot be reached the receipt is sent again',
+      () async {
+        api.receiptAnswers.add(const AccountApiException(AccountError.network));
+        await storeController.start(plan);
+        expect(storeController.phase, PurchasePhase.unconfirmed);
+        expect(store.finished, isEmpty);
 
-      await storeController.check();
-      expect(api.submitted.length, 2);
-      expect(store.bought, hasLength(1));
-      expect(storeController.phase, PurchasePhase.activated);
-      expect(store.finished, ['tok-1']);
-    });
+        await storeController.check();
+        expect(api.submitted.length, 2);
+        expect(store.bought, hasLength(1));
+        expect(storeController.phase, PurchasePhase.activated);
+        expect(store.finished, ['tok-1']);
+      },
+    );
 
     test('a plan that needs the store fails when there is none', () async {
       final bare = PurchaseController(api: api, launcher: launcher);

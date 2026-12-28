@@ -130,10 +130,7 @@ class _NotificationTile extends StatelessWidget {
       child: ExcludeSemantics(
         child: ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: Icon(
-            _icon(item.kind),
-            color: item.read ? kMuted : kBlue,
-          ),
+          leading: Icon(_icon(item.kind), color: item.read ? kMuted : kBlue),
           title: Text(
             text,
             style: TextStyle(
@@ -177,7 +174,9 @@ String? notificationText(BuildContext context, AppNotification n) {
   final key = switch (n.kind) {
     'payment_succeeded' => 'notif_payment_succeeded',
     'payment_failed' =>
-      d['retry'] == true ? 'notif_payment_failed_retry' : 'notif_payment_failed',
+      d['retry'] == true
+          ? 'notif_payment_failed_retry'
+          : 'notif_payment_failed',
     'payment_refunded' =>
       d['ended'] == true
           ? 'notif_payment_refunded_ended'

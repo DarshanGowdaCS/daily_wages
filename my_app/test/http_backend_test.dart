@@ -505,7 +505,10 @@ void main() {
 
       for (final code in [402, 409]) {
         status = code;
-        expect(await api.submitStoreReceipt('o1', receipt), PaymentStatus.failed);
+        expect(
+          await api.submitStoreReceipt('o1', receipt),
+          PaymentStatus.failed,
+        );
       }
       for (final code in [501, 502]) {
         status = code;

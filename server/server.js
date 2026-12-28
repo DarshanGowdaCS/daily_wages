@@ -349,6 +349,22 @@ function createServer(options = {}) {
       return reply(res, out.status, out.body);
     }
 
+    const storeHook = path.match(/^\/webhooks\/(google-play|app-store)$/);
+    if (req.method === "POST" && storeHook) {
+      let raw;
+      try {
+        raw = await readBinary(req, 64 * 1024);
+      } catch {
+        return reply(res, 413, { error: "too large" });
+      }
+      const out = await billing.handleStoreNotification(
+        storeHook[1] === "google-play" ? "google_play" : "app_store",
+        raw,
+        { query: Object.fromEntries(url.searchParams) },
+      );
+      return reply(res, out.status, out.body);
+    }
+
     if (mobileAuth && path.startsWith("/auth/")) {
       const routes = {
         "/auth/otp/request": (b) => mobileAuth.requestCode(b),

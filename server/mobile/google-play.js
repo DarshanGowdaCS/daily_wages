@@ -10,8 +10,14 @@
 // Google does not refund it after three days. The app consumes it afterwards so
 // the same plan can be bought again.
 //
+// Real-time developer notifications arrive as a Pub/Sub push to
+// /webhooks/google-play?token=<GOOGLE_PLAY_RTDN_TOKEN>. Only a voided purchase
+// (refund, chargeback) matters here; everything else is ignored. The message is
+// trusted only through the shared token in the push URL.
+//
 // No network call is made unless verify() is invoked; `fetch` is injectable.
 const crypto = require("node:crypto");
+const { StoreNotificationError } = require("./store-billing");
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const API = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications";
@@ -19,7 +25,19 @@ const SCOPE = "https://www.googleapis.com/auth/androidpublisher";
 
 const b64url = (input) => Buffer.from(input).toString("base64url");
 
-function createGooglePlayVerifier({ packageName, serviceAccount, fetch = globalThis.fetch, now = Date.now }) {
+const sameSecret = (a, b) => {
+  const x = crypto.createHash("sha256").update(String(a)).digest();
+  const y = crypto.createHash("sha256").update(String(b)).digest();
+  return crypto.timingSafeEqual(x, y);
+};
+
+function createGooglePlayVerifier({
+  packageName,
+  serviceAccount,
+  notificationToken = null,
+  fetch = globalThis.fetch,
+  now = Date.now,
+}) {
   if (!packageName || !serviceAccount?.client_email || !serviceAccount?.private_key) {
     throw new Error("Google Play needs a package name and a service account with client_email and private_key.");
   }
@@ -99,6 +117,30 @@ function createGooglePlayVerifier({ packageName, serviceAccount, fetch = globalT
         await call("POST", `${url(productId, token)}:acknowledge`, {}).catch(() => {});
       }
       return { ok: true, transactionId: p.orderId };
+    },
+    async parseNotification(raw, { query = {} } = {}) {
+      if (!notificationToken) throw new StoreNotificationError(503, "notifications not configured");
+      if (typeof query.token !== "string" || !sameSecret(query.token, notificationToken)) {
+        throw new StoreNotificationError(401, "bad token");
+      }
+      let message;
+      let body;
+      try {
+        message = JSON.parse(raw.toString("utf8")).message;
+        body = JSON.parse(Buffer.from(message.data, "base64").toString("utf8"));
+      } catch {
+        throw new StoreNotificationError(400, "bad message");
+      }
+      if (typeof message.messageId !== "string" || !message.messageId) {
+        throw new StoreNotificationError(400, "bad message");
+      }
+      if (body.packageName !== packageName) return { kind: "ignore" };
+      const voided = body.voidedPurchaseNotification;
+      // productType 1 is a subscription, 2 a one-time product; only the latter is sold here.
+      if (!voided || voided.productType !== 2 || typeof voided.orderId !== "string" || !voided.orderId) {
+        return { kind: "ignore" };
+      }
+      return { kind: "refund", eventId: message.messageId, transactionId: voided.orderId };
     },
   };
 }

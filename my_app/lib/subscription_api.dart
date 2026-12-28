@@ -210,7 +210,10 @@ abstract class SubscriptionApi {
   /// Sends a store receipt for an order. [PaymentStatus.paid] only when the
   /// server confirmed it with the store; a refused receipt is
   /// [PaymentStatus.failed].
-  Future<PaymentStatus> submitStoreReceipt(String orderId, StoreReceipt receipt);
+  Future<PaymentStatus> submitStoreReceipt(
+    String orderId,
+    StoreReceipt receipt,
+  );
 
   /// Asks the server to apply a purchase the store still holds.
   Future<RestoreResult> restoreStorePurchase(StoreReceipt receipt);

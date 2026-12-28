@@ -5,7 +5,8 @@
 const { createRazorpayProvider, createReferenceProvider } = require("./providers");
 const fs = require("node:fs");
 const { createGooglePlayVerifier } = require("../mobile/google-play");
-const { createDisabledStoreBilling } = require("../mobile/store-billing");
+const { createAppStoreVerifier } = require("../mobile/app-store");
+const { createDisabledStoreBilling, combineStoreBilling } = require("../mobile/store-billing");
 
 const PLATFORMS = ["android", "ios", "web", "unknown"];
 
@@ -54,9 +55,8 @@ function loadBillingConfig(env = process.env, { fetch } = {}) {
     warnings.push("No payment provider is configured: purchases are unavailable.");
   }
 
-  // Store billing stays disabled unless Google Play is fully configured. The App
-  // Store has no verifier yet, so iOS store purchases are never confirmed.
-  let storeBilling = createDisabledStoreBilling();
+  // Store billing stays disabled for a store unless it is fully configured.
+  const stores = [];
   const packageName = env.GOOGLE_PLAY_PACKAGE_NAME;
   const saJson = env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON;
   const saFile = env.GOOGLE_PLAY_SERVICE_ACCOUNT_FILE;
@@ -64,11 +64,52 @@ function loadBillingConfig(env = process.env, { fetch } = {}) {
     try {
       const raw = saJson || (saFile ? fs.readFileSync(saFile, "utf8") : null);
       if (!packageName || !raw) throw new Error("GOOGLE_PLAY_PACKAGE_NAME and a service account (JSON or FILE) are both required");
-      storeBilling = createGooglePlayVerifier({ packageName, serviceAccount: JSON.parse(raw), fetch });
+      stores.push(
+        createGooglePlayVerifier({
+          packageName,
+          serviceAccount: JSON.parse(raw),
+          notificationToken: env.GOOGLE_PLAY_RTDN_TOKEN || null,
+          fetch,
+        }),
+      );
+      if (!env.GOOGLE_PLAY_RTDN_TOKEN) {
+        warnings.push("Google Play refunds are not seen automatically: set GOOGLE_PLAY_RTDN_TOKEN and point a Pub/Sub push at /webhooks/google-play?token=...");
+      }
     } catch (error) {
       warnings.push(`Google Play billing is not enabled: ${error.message}`);
     }
   }
+
+  const apple = {
+    bundleId: env.APP_STORE_BUNDLE_ID,
+    issuerId: env.APP_STORE_ISSUER_ID,
+    keyId: env.APP_STORE_KEY_ID,
+    key: env.APP_STORE_PRIVATE_KEY,
+    keyFile: env.APP_STORE_PRIVATE_KEY_FILE,
+    rootFiles: env.APP_STORE_ROOT_CA_FILES,
+    rootPem: env.APP_STORE_ROOT_CA_PEM,
+  };
+  if (Object.values(apple).some(Boolean)) {
+    try {
+      const privateKey = apple.key ? apple.key.replace(/\\n/g, "\n") : apple.keyFile ? fs.readFileSync(apple.keyFile, "utf8") : null;
+      const roots = (apple.rootFiles ?? "").split(",").map((s) => s.trim()).filter(Boolean).map((f) => fs.readFileSync(f));
+      if (apple.rootPem) roots.push(Buffer.from(apple.rootPem.replace(/\\n/g, "\n")));
+      stores.push(
+        createAppStoreVerifier({
+          bundleId: apple.bundleId,
+          issuerId: apple.issuerId,
+          keyId: apple.keyId,
+          privateKey,
+          rootCertificates: roots,
+          environment: env.APP_STORE_ENVIRONMENT || "production",
+          fetch,
+        }),
+      );
+    } catch (error) {
+      warnings.push(`App Store billing is not enabled: ${error.message}`);
+    }
+  }
+  const storeBilling = stores.length ? combineStoreBilling(stores) : createDisabledStoreBilling();
   return { production, providers, externalPlatforms, storeBilling, warnings };
 }
 

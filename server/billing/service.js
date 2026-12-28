@@ -9,6 +9,7 @@
 // Subscription lifecycle is separate: a paid purchase creates a subscription that
 // is pending (queued), active, expired, cancelled, revoked or refunded.
 const { ProviderError } = require("./providers");
+const { StoreNotificationError } = require("../mobile/store-billing");
 
 const OPEN = ["created", "pending", "processing"];
 const PAID = ["paid", "partially_refunded", "refunded"];
@@ -465,6 +466,66 @@ function createBillingService({
     return { status: result.status, body: result.body };
   }
 
+  // ---- store notifications (a store takes a purchase back) ------------------
+
+  const storeFor = (platform) =>
+    storeBilling?.enabled ? (storeBilling.for ? storeBilling.for(platform) : storeBilling.supports?.(platform) === false ? null : storeBilling) : null;
+
+  // The store, not the user, decided to refund or revoke: end the plan it paid for.
+  async function handleStoreNotification(platform, raw, ctx = {}) {
+    const verifier = storeFor(platform);
+    if (!verifier?.parseNotification) return { status: 404, body: { error: "not found" } };
+    let ev;
+    try {
+      ev = await verifier.parseNotification(raw, ctx);
+    } catch (error) {
+      if (error instanceof StoreNotificationError) return { status: error.status, body: { error: error.message } };
+      throw error;
+    }
+    if (ev.kind !== "refund") return { status: 200, body: { ok: true, ignored: true } };
+    const begun = await store.beginPaymentEvent({
+      provider: platform,
+      eventId: ev.eventId,
+      type: "store.refund",
+      purchaseId: null,
+    });
+    if (begun.state === "duplicate") return { status: 200, body: { ok: true, duplicate: true } };
+    let result;
+    try {
+      const purchase = await store.findPurchaseByStoreTransaction(ev.transactionId);
+      if (!purchase || purchase.provider !== platform) {
+        // Not a purchase made through Zludo, or one never confirmed: nothing to take back.
+        result = { outcome: "ignored", status: 200, body: { ok: true }, detail: "unknown_transaction" };
+      } else if (purchase.amountInr - purchase.refundedAmountInr <= 0) {
+        result = { outcome: "ignored", status: 200, body: { ok: true }, purchaseId: purchase.id };
+      } else {
+        result = await applyRefund(
+          { name: platform },
+          {
+            eventId: ev.eventId,
+            refund: { id: `store:${ev.transactionId}`, amountInr: purchase.amountInr - purchase.refundedAmountInr },
+          },
+          purchase,
+        );
+        result.purchaseId = purchase.id;
+      }
+    } catch (error) {
+      event("webhook_error", { provider: platform, reason: error.message });
+      await store
+        .finishPaymentEvent({ provider: platform, eventId: ev.eventId, outcome: "error", detail: error.message })
+        .catch(() => {});
+      return { status: 500, body: { error: "retry" } };
+    }
+    await store.finishPaymentEvent({
+      provider: platform,
+      eventId: ev.eventId,
+      outcome: result.outcome,
+      detail: result.detail ?? null,
+      purchaseId: result.purchaseId ?? null,
+    });
+    return { status: result.status, body: result.body };
+  }
+
   // ---- refunds and revocation (administrators) -----------------------------
 
   async function requestRefund({ purchaseId, amountInr = null, reason = null, adminId }) {
@@ -622,6 +683,7 @@ function createBillingService({
     subscriptionView,
     history,
     handleWebhook,
+    handleStoreNotification,
     requestRefund,
     revokeSubscription,
     restore,

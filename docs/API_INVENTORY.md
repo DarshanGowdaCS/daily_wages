@@ -71,6 +71,8 @@ Mobile (business token; routes keep their existing names):
 | GET | `/notifications` | In-app inbox, newest first: `{unread, notifications:[{id,kind,data,createdAt,read}]}`. Plan reminders are created when this is read. Kinds: `payment_succeeded`, `payment_failed`, `payment_refunded`, `subscription_expiring`, `subscription_expired`, `subscription_revoked` |
 | POST | `/notifications/read` | Marks the inbox read; `{}` body; returns `{unread}` |
 | POST | `/webhooks/razorpay` | `X-Razorpay-Signature`; `payment_link.paid/expired/cancelled`, `payment.failed` (order stays open), `refund.processed`, `refund.failed` |
+| POST | `/webhooks/google-play?token=` | Pub/Sub push of Play real-time notifications; the shared `GOOGLE_PLAY_RTDN_TOKEN` is the only trust. A voided one-time purchase refunds the plan; 401 bad token, 503 token not set, 404 Google Play not configured |
+| POST | `/webhooks/app-store` | App Store Server Notifications V2 (`{signedPayload}`), trusted only through its Apple certificate chain. `REFUND` and `REVOKE` refund the plan; others are acknowledged and ignored; 401 bad signature, 404 App Store not configured |
 | POST | `/webhooks/payment` | Generic signed JSON (reference provider) |
 
 Admin (`/api/admin/v1`):
@@ -86,4 +88,4 @@ Admin (`/api/admin/v1`):
 | GET | `/subscriptions?status=` | `subscriptions.read` |
 | POST | `/subscriptions/:id/revoke` | `subscriptions.write` (`reason`) |
 
-Environment: see `server/.env.example` (`RAZORPAY_*`, `GOOGLE_PLAY_*`, `PAYMENT_POLICY_VERIFIED`, `EXTERNAL_PAYMENT_PLATFORMS`, `PAYMENT_WEBHOOK_SECRET`). A store plan's `POST /subscription/purchases` answer has `productId` and no `checkoutUrl`; Google Play receipts are verified with the Android Publisher API.
+Environment: see `server/.env.example` (`RAZORPAY_*`, `GOOGLE_PLAY_*`, `APP_STORE_*`, `PAYMENT_POLICY_VERIFIED`, `EXTERNAL_PAYMENT_PLATFORMS`, `PAYMENT_WEBHOOK_SECRET`). A store plan's `POST /subscription/purchases` answer has `productId` and no `checkoutUrl`; Google Play receipts are verified with the Android Publisher API.

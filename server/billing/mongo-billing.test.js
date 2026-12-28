@@ -106,3 +106,48 @@ test(
     assert.equal(audit.length, 1);
   },
 );
+
+test("mongo billing: a store takes a purchase back", { skip: !testUri }, async (t) => {
+  const database = await openTestDatabase();
+  const { client, db } = database;
+  const tag = crypto.randomBytes(4).toString("hex");
+  const biz = `biz-store-${tag}`;
+  const store = createMongoStore({ client, db, now: () => Date.now() });
+  const verifier = {
+    name: "google_play",
+    enabled: true,
+    supports: (p) => p === "google_play",
+    async parseNotification(raw) {
+      const b = JSON.parse(raw.toString());
+      return { kind: "refund", eventId: `${b.id}-${tag}`, transactionId: b.order };
+    },
+  };
+  const billing = createBillingService({ store, storeBilling: verifier, now: () => Date.now() });
+  t.after(async () => {
+    const subs = await db.collection("subscriptions").find({ business_id: biz }).toArray();
+    await db.collection("contact_events").deleteMany({ subscription_id: { $in: subs.map((x) => x._id) } });
+    for (const name of ["subscriptions", "purchases", "refunds", "notifications", "billing_audit_logs"]) {
+      await db.collection(name).deleteMany({ business_id: biz }).catch(() => {});
+    }
+    await db.collection("payment_events").deleteMany({ event_id: new RegExp(`${tag}$`) });
+    await database.close();
+  });
+
+  const plan = { id: `plan-s-${tag}`, name: "Store", priceInr: 99, durationDays: 30, contactLimit: null, version: 1 };
+  const { purchase } = await store.createPurchase({ businessId: biz, plan, key: `key-${tag}-12345`, provider: "google_play" });
+  await store.attachProvider(purchase.id, {});
+  assert.ok(await store.activatePurchase(purchase.id, { storeTransactionId: `GPA.${tag}` }));
+  const send = (id, order) => billing.handleStoreNotification("google_play", Buffer.from(JSON.stringify({ id, order })));
+
+  assert.equal((await send("a", `GPA.unknown-${tag}`)).status, 200);
+  assert.equal((await store.getPurchase(purchase.id)).status, "paid");
+  assert.equal((await send("b", `GPA.${tag}`)).status, 200);
+  const done = await store.getPurchase(purchase.id);
+  assert.equal(done.status, "refunded");
+  assert.equal(done.refundedAmountInr, 99);
+  assert.equal((await store.currentSubscription(biz))?.cancelReason, "refunded");
+  assert.equal((await send("b", `GPA.${tag}`)).body.duplicate, true);
+  assert.equal((await send("c", `GPA.${tag}`)).status, 200);
+  assert.equal((await store.listRefunds(purchase.id)).length, 1);
+  assert.equal((await store.listNotifications(biz)).filter((n) => n.kind === "payment_refunded").length, 1);
+});

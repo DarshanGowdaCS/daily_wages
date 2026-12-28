@@ -4,20 +4,26 @@ import 'package:flutter/foundation.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 
+import 'app_store_billing.dart';
 import 'store_billing.dart';
 
 /// The gateway for this device, or null where no store billing is wired up
-/// (only Google Play on Android is).
-StoreBillingGateway? deviceStoreBilling() =>
-    !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-    ? PlayBillingGateway()
-    : null;
+/// (Google Play on Android and the App Store on iOS).
+StoreBillingGateway? deviceStoreBilling() {
+  if (kIsWeb) return null;
+  return switch (defaultTargetPlatform) {
+    TargetPlatform.android => PlayBillingGateway(),
+    TargetPlatform.iOS => AppStoreGateway(),
+    _ => null,
+  };
+}
 
 /// Google Play Billing through the official `in_app_purchase` plugin. Plans are
 /// bought as consumable one-time products: the app consumes one only after the
 /// server has confirmed it, which is what lets the same plan be bought again.
 class PlayBillingGateway implements StoreBillingGateway {
-  PlayBillingGateway({InAppPurchase? iap}) : _iap = iap ?? InAppPurchase.instance;
+  PlayBillingGateway({InAppPurchase? iap})
+    : _iap = iap ?? InAppPurchase.instance;
 
   static const _platform = 'google_play';
   final InAppPurchase _iap;
@@ -68,7 +74,9 @@ class PlayBillingGateway implements StoreBillingGateway {
     });
     try {
       final started = await _iap.buyConsumable(
-        purchaseParam: PurchaseParam(productDetails: found.productDetails.first),
+        purchaseParam: PurchaseParam(
+          productDetails: found.productDetails.first,
+        ),
         autoConsume: false,
       );
       if (!started) {

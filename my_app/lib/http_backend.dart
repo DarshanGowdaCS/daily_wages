@@ -552,7 +552,10 @@ class HttpSubscriptionApi implements SubscriptionApi {
     final product = json['productId'];
     final checkout = url is String ? Uri.tryParse(url) : null;
     // A store plan has a product to buy and nothing to open.
-    if (id is String && url == null && product is String && product.isNotEmpty) {
+    if (id is String &&
+        url == null &&
+        product is String &&
+        product.isNotEmpty) {
       return PurchaseOrder(id: id, productId: product);
     }
     if (id is! String || checkout == null || !_safeCheckout(checkout)) {
