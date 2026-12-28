@@ -6,6 +6,8 @@ import { DashboardPage } from './dashboard/dashboard-page';
 import { AccessDeniedPage } from './layout/access-denied-page';
 import { AdminShell } from './layout/admin-shell';
 import { RecordsPage } from './management/records-page';
+import { PaymentDetailPage } from './management/payment-detail-page';
+import { RevenuePage } from './management/revenue-page';
 import { PlansPage } from './management/plans-page';
 import { SkillsPage } from './management/skills-page';
 
@@ -18,11 +20,13 @@ const resource = (
   fields: Array<[string, string]>,
   filters: Array<[string, string, string[]]> = [],
   statusActions = false,
+  extra: { link?: { column: string; base: string; idKey: string }; revokeAction?: boolean } = {},
 ) => ({
   title,
   endpoint,
   description,
   statusActions,
+  ...extra,
   columns: fields.map(([key, label]) => ({ key, label })),
   filters: filters.map(([key, label, values]) => ({ key, label, options: options(values) })),
 });
@@ -119,7 +123,9 @@ export const routes: Routes = [
               ['expiresAt', 'Expires'],
               ['contactsRemaining', 'Contacts left'],
             ],
-            [['status', 'Status', ['active', 'expired', 'cancelled']]],
+            [['status', 'Status', ['active', 'expired', 'cancelled', 'revoked', 'refunded']]],
+            false,
+            { revokeAction: true },
           ),
         },
         title: 'Subscriptions · Zludo Admin',
@@ -137,14 +143,64 @@ export const routes: Routes = [
             [
               ['reference', 'Reference'],
               ['businessName', 'Business'],
+              ['planName', 'Plan'],
               ['amountInr', 'Amount (INR)'],
+              ['provider', 'Provider'],
               ['status', 'Status'],
               ['createdAt', 'Date'],
             ],
-            [['status', 'Status', ['pending', 'paid', 'failed', 'cancelled']]],
+            [
+              [
+                'status',
+                'Status',
+                ['created', 'pending', 'processing', 'paid', 'failed', 'cancelled', 'refunded', 'partially_refunded'],
+              ],
+              ['provider', 'Provider', ['razorpay', 'google_play', 'app_store']],
+            ],
+            false,
+            { link: { column: 'reference', base: '/payments', idKey: 'reference' } },
           ),
         },
         title: 'Payments · Zludo Admin',
+      },
+      {
+        path: 'payments/:ref',
+        component: PaymentDetailPage,
+        canActivate: [permissionGuard],
+        data: { permission: 'payments.read' },
+        title: 'Payment · Zludo Admin',
+      },
+      {
+        path: 'refunds',
+        component: RecordsPage,
+        canActivate: [permissionGuard],
+        data: {
+          permission: 'payments.read',
+          resource: resource(
+            'Refunds',
+            'refunds',
+            'Refund requests and their outcome as confirmed by the provider.',
+            [
+              ['purchaseId', 'Payment'],
+              ['businessName', 'Business'],
+              ['amountInr', 'Amount (INR)'],
+              ['status', 'Status'],
+              ['reason', 'Reason'],
+              ['requestedAt', 'Requested'],
+            ],
+            [['status', 'Status', ['requested', 'processing', 'processed', 'failed']]],
+            false,
+            { link: { column: 'purchaseId', base: '/payments', idKey: 'purchaseId' } },
+          ),
+        },
+        title: 'Refunds · Zludo Admin',
+      },
+      {
+        path: 'revenue',
+        component: RevenuePage,
+        canActivate: [permissionGuard],
+        data: { permission: 'reports.revenue' },
+        title: 'Revenue · Zludo Admin',
       },
       {
         path: 'plans',

@@ -6,6 +6,7 @@ import 'package:zludo/account_api.dart';
 import 'package:zludo/contact_access.dart';
 import 'package:zludo/http_backend.dart';
 import 'package:zludo/models.dart';
+import 'package:zludo/store_billing.dart';
 import 'package:zludo/subscription_api.dart';
 import 'package:zludo/worker_directory.dart';
 
@@ -13,7 +14,15 @@ void main() {
   late HttpServer server;
   late BackendClient client;
   final requests =
-      <({String method, String path, Object? body, String? auth})>[];
+      <
+        ({
+          String method,
+          String path,
+          Object? body,
+          String? auth,
+          String? platform,
+        })
+      >[];
   var status = 200;
   Object? reply;
 
@@ -30,6 +39,7 @@ void main() {
         path: req.uri.path,
         body: text.isEmpty ? null : jsonDecode(text),
         auth: req.headers.value(HttpHeaders.authorizationHeader),
+        platform: req.headers.value('x-platform'),
       ));
       req.response.statusCode = status;
       if (reply != null) req.response.write(jsonEncode(reply));
@@ -351,6 +361,224 @@ void main() {
       expect(
         await HttpSubscriptionApi(client).purchaseStatus('o1'),
         PaymentStatus.pending,
+      );
+      for (final entry in {
+        'created': PaymentStatus.pending,
+        'processing': PaymentStatus.pending,
+        'partially_refunded': PaymentStatus.paid,
+        'refunded': PaymentStatus.refunded,
+        'failed': PaymentStatus.failed,
+        'cancelled': PaymentStatus.cancelled,
+      }.entries) {
+        reply = {'status': entry.key};
+        expect(
+          await HttpSubscriptionApi(client).purchaseStatus('o1'),
+          entry.value,
+          reason: entry.key,
+        );
+      }
+    });
+
+    test('purchases tell the server which platform they come from', () async {
+      reply = {'orderId': 'o1', 'checkoutUrl': 'https://pay.example.com/o1'};
+      await HttpSubscriptionApi(
+        client,
+        platform: 'android',
+      ).startPurchase('m', idempotencyKey: 'key-12345678');
+      expect(requests.single.platform, 'android');
+    });
+
+    test(
+      'a platform with no payment route is reported as unavailable',
+      () async {
+        for (final code in [409, 501, 503]) {
+          status = code;
+          reply = {'error': 'payment_method_unavailable'};
+          await expectLater(
+            HttpSubscriptionApi(
+              client,
+              platform: 'android',
+            ).startPurchase('m', idempotencyKey: 'key-12345678'),
+            throwsA(
+              isA<AccountApiException>().having(
+                (e) => e.error,
+                'error',
+                AccountError.unavailable,
+              ),
+            ),
+          );
+        }
+      },
+    );
+
+    test('reads the extra status fields', () async {
+      reply = {
+        'state': 'active',
+        'planName': 'Monthly',
+        'daysRemaining': 12,
+        'contactsUsed': 3,
+        'autoRenew': false,
+      };
+      final info = await HttpSubscriptionApi(client).status();
+      expect(info.daysRemaining, 12);
+      expect(info.contactsUsed, 3);
+    });
+
+    test('reads payment history and skips unusable entries', () async {
+      reply = {
+        'payments': [
+          {
+            'id': 'p1',
+            'planName': 'Monthly',
+            'amountInr': 199,
+            'status': 'partially_refunded',
+            'createdAt': '2026-01-02T10:00:00.000Z',
+            'refundedAmountInr': 50,
+          },
+          {'id': 'bad'},
+        ],
+      };
+      final list = await HttpSubscriptionApi(client).paymentHistory();
+      expect(requests.single.path, '/payments/history');
+      expect(list, hasLength(1));
+      expect(list.single.status, 'partially_refunded');
+      expect(list.single.refundedAmountInr, 50);
+      expect(list.single.createdAt, DateTime.utc(2026, 1, 2, 10));
+    });
+
+    test('reads plan history', () async {
+      reply = {
+        'subscriptions': [
+          {
+            'id': 4,
+            'planName': 'Monthly',
+            'status': 'refunded',
+            'startsAt': '2026-01-02T10:00:00.000Z',
+            'expiresAt': '2026-02-01T10:00:00.000Z',
+            'contactsUsed': 2,
+            'contactsLimit': null,
+          },
+        ],
+      };
+      final list = await HttpSubscriptionApi(client).subscriptionHistory();
+      expect(requests.single.path, '/subscription/history');
+      expect(list.single.id, '4');
+      expect(list.single.status, 'refunded');
+      expect(list.single.contactsLimit, isNull);
+    });
+
+    const receipt = StoreReceipt(
+      platform: 'google_play',
+      productId: 'zludo_monthly',
+      token: 'tok-1',
+    );
+
+    test('a store order has a product and no checkout page', () async {
+      reply = {'orderId': 'o1', 'checkoutUrl': null, 'productId': 'zludo_m'};
+      final order = await HttpSubscriptionApi(client)
+          .startPurchase('m', idempotencyKey: 'key-12345678');
+      expect(order.productId, 'zludo_m');
+      expect(order.checkoutUrl, isNull);
+    });
+
+    test('an order with neither product nor checkout is a failure', () async {
+      reply = {'orderId': 'o1', 'checkoutUrl': null};
+      await expectLater(
+        HttpSubscriptionApi(client)
+            .startPurchase('m', idempotencyKey: 'key-12345678'),
+        throwsA(isA<AccountApiException>()),
+      );
+    });
+
+    test('sends the store receipt and reads the answer', () async {
+      reply = {'ok': true};
+      final api = HttpSubscriptionApi(client);
+      expect(await api.submitStoreReceipt('o 1', receipt), PaymentStatus.paid);
+      final r = requests.single;
+      expect(r.method, 'POST');
+      expect(r.path, '/subscription/purchases/o%201/store-receipt');
+      expect(r.body, {
+        'platform': 'google_play',
+        'productId': 'zludo_monthly',
+        'token': 'tok-1',
+      });
+
+      for (final code in [402, 409]) {
+        status = code;
+        expect(await api.submitStoreReceipt('o1', receipt), PaymentStatus.failed);
+      }
+      for (final code in [501, 502]) {
+        status = code;
+        await expectLater(
+          api.submitStoreReceipt('o1', receipt),
+          throwsA(
+            isA<AccountApiException>().having(
+              (e) => e.error,
+              'error',
+              AccountError.unavailable,
+            ),
+          ),
+        );
+      }
+    });
+
+    test('restore tells applied, known and refused purchases apart', () async {
+      final api = HttpSubscriptionApi(client);
+      reply = {'restored': true};
+      expect(await api.restoreStorePurchase(receipt), RestoreResult.restored);
+      expect(requests.single.path, '/subscription/restore');
+      reply = {'restored': false};
+      expect(await api.restoreStorePurchase(receipt), RestoreResult.known);
+      for (final code in [402, 404, 409]) {
+        status = code;
+        expect(await api.restoreStorePurchase(receipt), RestoreResult.none);
+      }
+      status = 501;
+      await expectLater(
+        api.restoreStorePurchase(receipt),
+        throwsA(isA<AccountApiException>()),
+      );
+    });
+
+    test('reads the inbox and skips entries it cannot use', () async {
+      reply = {
+        'unread': 1,
+        'notifications': [
+          {
+            'id': 'n1',
+            'kind': 'payment_succeeded',
+            'data': {'planName': 'Monthly', 'amountInr': 199},
+            'createdAt': '2026-01-02T10:00:00.000Z',
+            'read': false,
+          },
+          {'id': 'n2', 'kind': 'payment_failed', 'read': true},
+          {'kind': 'no id'},
+          'junk',
+        ],
+      };
+      final inbox = await HttpSubscriptionApi(client).notifications();
+      expect(requests.single.path, '/notifications');
+      expect(inbox.unread, 1);
+      expect(inbox.items.map((n) => n.id), ['n1', 'n2']);
+      expect(inbox.items.first.data['amountInr'], 199);
+      expect(inbox.items.first.createdAt, DateTime.utc(2026, 1, 2, 10));
+      expect(inbox.items.first.read, isFalse);
+      expect(inbox.items.last.read, isTrue);
+      expect(inbox.items.last.data, isEmpty);
+    });
+
+    test('marking the inbox read posts an empty body', () async {
+      reply = {'unread': 0};
+      await HttpSubscriptionApi(client).markNotificationsRead();
+      expect(requests.single.method, 'POST');
+      expect(requests.single.path, '/notifications/read');
+    });
+
+    test('a malformed inbox is a failure', () async {
+      reply = {'notifications': 'nope'};
+      await expectLater(
+        HttpSubscriptionApi(client).notifications(),
+        throwsA(isA<AccountApiException>()),
       );
     });
   });

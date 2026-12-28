@@ -4,7 +4,9 @@ import 'app_scroll_behavior.dart';
 import 'app_state.dart';
 import 'auth_api.dart';
 import 'account_api.dart';
+import 'dev_tls.dart';
 import 'http_backend.dart';
+import 'play_billing.dart';
 import 'screens/language_page.dart';
 import 'screens/session.dart';
 import 'search_map.dart';
@@ -67,6 +69,7 @@ AppState _backedState() {
     contactAccess: HttpContactAccessService(client),
     requestApi: HttpRequestApi(client),
     subscriptionApi: HttpSubscriptionApi(client),
+    storeBilling: deviceStoreBilling(),
   );
 }
 
@@ -75,6 +78,7 @@ Future<void> main() async {
   if (_googleMapsKey.isNotEmpty) {
     searchMapProvider = const GoogleMapProvider();
   } else if (_tileUrl.isNotEmpty) {
+    allowTileHostBehindProxy(_tileUrl);
     searchMapProvider = const TileMapProvider(
       urlTemplate: _tileUrl,
       attribution: _tileCredit,

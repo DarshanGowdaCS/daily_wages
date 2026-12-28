@@ -81,6 +81,17 @@ services:
       # printed to the API log instead of sent as SMS. Never set these in a shared environment.
       SEED_DEV_WORKERS: "true"
       OTP_PROVIDER: console
+      # Billing. All optional; without them only the development reference provider is
+      # active. See server/.env.example for what each one means.
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      RAZORPAY_CALLBACK_URL: ${RAZORPAY_CALLBACK_URL:-}
+      PAYMENT_POLICY_VERIFIED: ${PAYMENT_POLICY_VERIFIED:-}
+      EXTERNAL_PAYMENT_PLATFORMS: ${EXTERNAL_PAYMENT_PLATFORMS:-}
+      GOOGLE_PLAY_PACKAGE_NAME: ${GOOGLE_PLAY_PACKAGE_NAME:-}
+      GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health/ready"]
       interval: 10s

@@ -5,6 +5,8 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const { createServer } = require("../server");
 const { createAdminApi } = require("./api");
+const { createMongoStore } = require("../mobile/store-mongo");
+const { createBillingService } = require("../billing/service");
 const { openTestDatabase, testUri } = require("../mongo/test-support");
 const { nextId } = require("../mongo/db");
 const { encryptMfaSecret, hashPassword, newMfaSecret, totp } = require("./security");
@@ -47,7 +49,17 @@ test(
     const supportEmail = `support-${supportId}@example.test`;
     await makeAdmin(supportId, supportEmail, "support_admin");
 
-    const { server } = createServer({ adminApi: createAdminApi({ client, db, media, env }) });
+    // Refunds go through a provider that accepts them at once.
+    const refundCalls = [];
+    const gateway = {
+      name: "razorpay",
+      async refund(p, r) {
+        refundCalls.push({ payment: p.providerPaymentId, amount: r.amountInr });
+        return { providerRefundId: `rfnd_${tag}_${refundCalls.length}`, status: "processed" };
+      },
+    };
+    const billing = createBillingService({ store: createMongoStore({ client, db }), providers: [gateway] });
+    const { server } = createServer({ adminApi: createAdminApi({ client, db, media, env, billing }) });
     await new Promise((r) => server.listen(0, "127.0.0.1", r));
     const base = `http://127.0.0.1:${server.address().port}`;
     const tag = crypto.randomBytes(3).toString("hex");
@@ -65,6 +77,9 @@ test(
       await db.collection("mobile_sessions").deleteMany({ user_id: { $in: created.users } });
       await db.collection("mobile_users").deleteMany({ _id: { $in: created.users } });
       await db.collection("subscription_plans").deleteMany({ _id: { $in: created.plans } });
+      await db.collection("plan_versions").deleteMany({ plan_id: { $in: created.plans } });
+      await db.collection("refunds").deleteMany({ business_id: { $in: created.users } });
+      await db.collection("billing_audit_logs").deleteMany({ business_id: { $in: created.users } }).catch(() => {});
       await database.close();
     });
 
@@ -232,6 +247,100 @@ test(
     // restore the seeded recommendation
     await admin("PATCH", "/plans/quarterly", { recommended: true });
 
+    // Plan versioning: a change to commercial terms starts a new version and keeps the old one.
+    assert.equal(upd.body.version, 2);
+    const versions = (await admin("GET", `/plans/${planId}/versions`)).body.items;
+    assert.deepEqual(versions.map((v) => [v.version, v.priceInr, v.current]), [[2, 149, true], [1, 99, false]]);
+    const sameVersion = await admin("PATCH", `/plans/${planId}`, { displayOrder: 7 });
+    assert.equal(sameVersion.body.version, 2);
+    const storeWarn = await admin("PATCH", `/plans/${planId}`, { googleProductId: `prod_${tag}`, priceInr: 159 });
+    assert.equal(storeWarn.body.version, 3);
+    assert.equal(storeWarn.body.warnings?.length, 1);
+    assert.equal((await admin("PATCH", `/plans/${planId}`, { billingProvider: "app_store" })).status, 400);
+    assert.equal((await admin("PATCH", `/plans/${planId}`, { renewalType: "recurring" })).status, 400);
+    assert.equal((await admin("PATCH", `/plans/${planId}`, { billingProvider: "google_play" })).status, 200);
+    assert.equal((await admin("GET", "/plans?limit=100")).body.items.find((p) => p.id === planId).renewalType, "prepaid");
+
+    // Payments: every status is filterable; refunds are partial then full and revoke access.
+    const paid2 = crypto.randomUUID();
+    await db.collection("purchases").insertOne({
+      _id: paid2,
+      business_id: bizUser,
+      plan_id: "monthly",
+      plan_name: "Monthly",
+      duration_days: 30,
+      amount_inr: 500,
+      status: "paid",
+      idempotency_key: `key-${tag}-2`,
+      provider: "razorpay",
+      provider_ref: `plink_${tag}`,
+      provider_payment_id: `pay_${tag}`,
+      currency: "INR",
+      refunded_amount_inr: 0,
+      status_history: [{ status: "paid", at: ts, reason: null }],
+      created_at: ts,
+      settled_at: ts,
+    });
+    const sub2 = await nextId(db, "subscriptions");
+    await db.collection("subscriptions").insertOne({
+      _id: sub2,
+      business_id: bizUser,
+      purchase_id: paid2,
+      plan_id: "monthly",
+      plan_name: "Monthly",
+      price_inr: 500,
+      duration_days: 30,
+      contact_limit: 5,
+      contacted_count: 0,
+      starts_at: ts,
+      expires_at: new Date(ts.getTime() + days(30)),
+      cancelled_at: null,
+      cancel_reason: null,
+      created_at: ts,
+    });
+    assert.equal((await admin("GET", "/payments?status=bogus")).body.total >= 2, true, "unknown status is ignored");
+    assert.equal((await admin("GET", `/payments?status=partially_refunded&search=Acme ${tag}`)).body.total, 0);
+    const detail0 = await admin("GET", `/payments/${paid2}`);
+    assert.equal(detail0.status, 200);
+    assert.equal(detail0.body.provider, "razorpay");
+    assert.equal((await admin("GET", `/payments/${crypto.randomUUID()}`)).status, 404);
+    assert.equal((await admin("POST", `/payments/${paid2}/refund`, { amountInr: 100 })).status, 400, "reason required");
+    assert.equal((await admin("POST", `/payments/${paid2}/refund`, { amountInr: 900, reason: "too much" })).status, 400);
+    const part = await admin("POST", `/payments/${paid2}/refund`, { amountInr: 100, reason: "goodwill" });
+    assert.equal(part.status, 202);
+    assert.equal((await admin("GET", `/payments?status=partially_refunded&search=Acme ${tag}`)).body.items[0].refundedAmountInr, 100);
+    assert.equal((await db.collection("subscriptions").findOne({ _id: sub2 })).cancelled_at, null);
+    const rest = await admin("POST", `/payments/${paid2}/refund`, { reason: "customer left" });
+    assert.equal(rest.status, 202);
+    assert.deepEqual(refundCalls.map((r) => r.amount), [100, 400]);
+    assert.equal((await admin("POST", `/payments/${paid2}/refund`, { reason: "again" })).status, 409);
+    const done = (await admin("GET", `/payments/${paid2}`)).body;
+    assert.equal(done.status, "refunded");
+    assert.equal(done.refundedAmountInr, 500);
+    assert.equal(done.refunds.length, 2);
+    assert.equal(done.subscription.cancelReason, "refunded");
+    assert.ok(done.audit.some((a) => a.action === "subscription.revoked"));
+    assert.equal((await admin("GET", "/refunds?status=processed&limit=100")).body.items.filter((r) => r.purchaseId === paid2).length, 2);
+    assert.equal((await admin("GET", `/subscriptions?status=refunded&search=Acme ${tag}`)).body.total, 1);
+
+    // Revoking a subscription by hand needs a reason and is audited.
+    assert.equal((await admin("POST", `/subscriptions/${sub2}/revoke`, {})).status, 400);
+    const subs1 = (await admin("GET", `/subscriptions?status=active&search=Acme ${tag}`)).body.items[0];
+    assert.equal((await admin("POST", `/subscriptions/${subs1.id}/revoke`, { reason: "fraud check" })).status, 200);
+    assert.equal((await admin("GET", `/subscriptions?status=revoked&search=Acme ${tag}`)).body.total, 1);
+    assert.equal((await admin("POST", "/subscriptions/99999999/revoke", { reason: "nothing here" })).status, 404);
+    const refundAudit = await db.collection("admin_audit_events").find({ target_id: paid2 }).toArray();
+    assert.equal(refundAudit.filter((r) => r.action === "refund.requested").length >= 2, true);
+
+    // Revenue is collected money minus processed refunds.
+    const revenue = (await admin("GET", "/revenue")).body;
+    assert.ok(revenue.totals.grossInr >= 699);
+    assert.ok(revenue.totals.refundedInr >= 500);
+    assert.equal(revenue.totals.netInr, revenue.totals.grossInr - revenue.totals.refundedInr);
+    assert.ok(revenue.byPlan.some((r) => r.planId === "monthly"));
+    assert.ok(revenue.monthly.length >= 1 && revenue.daily.length >= 1);
+    assert.equal((await admin("GET", "/revenue?from=2020-01-01&to=2026-01-01")).status, 400);
+
     // Dashboard carries mobile figures.
     const dash = await admin("GET", "/dashboard/summary");
     assert.equal(dash.status, 200);
@@ -242,6 +351,10 @@ test(
     // Least privilege: support cannot see payments or change plans.
     const support = await login(supportEmail);
     assert.equal((await support("GET", "/payments")).status, 403);
+    assert.equal((await support("GET", "/revenue")).status, 403);
+    assert.equal((await support("POST", `/payments/${paid2}/refund`, { reason: "nope" })).status, 403);
+    assert.equal((await support("POST", `/subscriptions/${sub2}/revoke`, { reason: "nope" })).status, 403);
+    assert.equal((await support("GET", "/subscriptions")).status, 200);
     assert.equal((await support("POST", "/plans", { id: "nope_plan", name: "x", priceInr: 1, durationDays: 1 })).status, 403);
   },
 );

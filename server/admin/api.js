@@ -37,6 +37,8 @@ const MOBILE_SKILLS = new Set([
   "loading",
   "mechanic",
   "farm",
+  "carcleaner",
+  "all",
 ]);
 const LOCALES = ["en", "hi", "kn", "ta", "te"];
 const MAX_SKILL_IMAGE_BYTES = 512 * 1024;
@@ -57,7 +59,7 @@ function imageMime(b) {
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-function createAdminApi({ client, db, media, now = Date.now, env = process.env }) {
+function createAdminApi({ client, db, media, billing = null, now = Date.now, env = process.env }) {
   if (!client || !db) throw new TypeError("A MongoDB connection is required.");
   if (!media) throw new TypeError("A media store is required.");
   const c = (name) => db.collection(name);
@@ -600,8 +602,20 @@ function createAdminApi({ client, db, media, now = Date.now, env = process.env }
       names: r.names,
       category: r.category,
       displayOrder: r.display_order,
+      imageUrl: r.image_asset_id
+        ? `/skill-images/${r._id}/${r.image_updated_at ? r.image_updated_at.getTime() : 0}`
+        : null,
     }));
     return { skillIds: skills.map((r) => r.id), skills };
+  }
+
+  async function publicSkillImage(skillId) {
+    if (!/^[A-Za-z][A-Za-z0-9_]{1,39}$/.test(skillId)) return null;
+    const skill = await c("skills").findOne(
+      { _id: skillId, is_active: true, mobile_supported: true },
+      { projection: { image_asset_id: 1 } },
+    );
+    return skill?.image_asset_id ? media.read("skill_image", skill.image_asset_id) : null;
   }
 
   async function listAudit(url, res, user, id) {
@@ -708,7 +722,7 @@ function createAdminApi({ client, db, media, now = Date.now, env = process.env }
     );
   }
 
-  const records = createAdminRecords({ client, db, now });
+  const records = createAdminRecords({ client, db, now, billing });
   const helpers = { reply, fail, readBody, writeAudit, pageArgs };
 
   async function handle(req, res, url) {
@@ -1019,7 +1033,7 @@ function createAdminApi({ client, db, media, now = Date.now, env = process.env }
     }
   }
 
-  return { handle, publicSkills };
+  return { handle, publicSkills, publicSkillImage };
 }
 
 module.exports = { createAdminApi, MOBILE_SKILLS, PREFIX };

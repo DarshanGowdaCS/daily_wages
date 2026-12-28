@@ -4,6 +4,8 @@ import '../../app_state.dart';
 import '../../profile_widgets.dart';
 import '../../theme.dart';
 import '../account/common_profile_screen.dart';
+import 'my_subscription_page.dart';
+import 'notifications_page.dart';
 import 'subscription_page.dart';
 
 class BusinessProfilePage extends StatefulWidget {
@@ -22,6 +24,8 @@ class _BusinessProfilePageState extends State<BusinessProfilePage> {
   void initState() {
     super.initState();
     _status = AppScope.read(context).refreshSubscription();
+    // The inbox is secondary; the last one stays when the server is away.
+    AppScope.read(context).refreshInbox().ignore();
   }
 
   void _retry() {
@@ -70,6 +74,33 @@ class _BusinessProfilePageState extends State<BusinessProfilePage> {
                 icon: Icons.workspace_premium_outlined,
                 title: context.tr('profile_plans'),
                 onTap: () => widget.onSwitchTab(1),
+              ),
+              ProfileSettingsTile(
+                icon: Icons.receipt_long_outlined,
+                title: context.tr('my_subscription'),
+                subtitle: context.tr('pay_history'),
+                onTap: () async {
+                  await Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const MySubscriptionPage(),
+                    ),
+                  );
+                  if (mounted) _retry();
+                },
+              ),
+              ProfileSettingsTile(
+                icon: Icons.notifications_none,
+                title: context.tr('notifications'),
+                subtitle: app.inbox.unread > 0
+                    ? context
+                          .tr('notif_unread')
+                          .replaceAll('{n}', '${app.inbox.unread}')
+                    : null,
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const NotificationsPage(),
+                  ),
+                ),
               ),
             ],
           ),

@@ -1469,6 +1469,26 @@ void main() {
       expect(_dialer.dialed, hasLength(1));
     });
 
+    testWidgets(
+      'buying a plan returns to the same worker and shows the number',
+      (tester) async {
+        await _open(tester);
+        await _search(tester, ['Mason']);
+        await _openDetails(tester, 'Mohan Lal');
+        await _tapVisible(tester, _contact);
+        expect(find.text('Choose Your Plan'), findsWidgets);
+
+        await tester.tap(find.text('Subscribe').first);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Choose Your Plan'), findsNothing);
+        expect(find.text('Mohan Lal'), findsWidgets);
+        expect(find.text('Worker contact'), findsOneWidget);
+        expect(find.text('+91 90000 00001'), findsOneWidget);
+        expect(_dialer.dialed, isEmpty);
+      },
+    );
+
     testWidgets('a worker who has not agreed is not contacted', (tester) async {
       await _open(tester);
       (_state.subscriptionApi as DemoSubscriptionApi).grant(

@@ -102,6 +102,13 @@ class SubscriptionSummaryCard extends StatelessWidget {
                               .replaceAll('{date}', formatDate(expiry)),
                           style: const TextStyle(fontSize: 15, color: kText),
                         ),
+                      if (info.isActive && info.daysRemaining != null)
+                        Text(
+                          context
+                              .tr('sub_days_left')
+                              .replaceAll('{n}', '${info.daysRemaining}'),
+                          style: const TextStyle(fontSize: 15, color: kText),
+                        ),
                       if (info.isActive && left != null)
                         Text(
                           context
@@ -145,8 +152,8 @@ class SubscriptionSummaryCard extends StatelessWidget {
 /// "Choose Your Plan": plans come from the server, payment is confirmed by
 /// the server, and only then does the subscription count.
 class SubscriptionPage extends StatefulWidget {
-  /// [popAfterActivate] returns to the previous screen once the server has
-  /// confirmed the payment.
+  /// [popAfterActivate] returns to the previous screen, with `true`, once the
+  /// server has confirmed the payment.
   const SubscriptionPage({super.key, this.popAfterActivate = false});
 
   final bool popAfterActivate;
@@ -168,8 +175,11 @@ class _SubscriptionPageState extends State<SubscriptionPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _purchase = PurchaseController(api: AppScope.read(context).subscriptionApi)
-      ..addListener(_onPurchase);
+    final app = AppScope.read(context);
+    _purchase = PurchaseController(
+      api: app.subscriptionApi,
+      store: app.storeBilling,
+    )..addListener(_onPurchase);
     _load();
   }
 
@@ -237,7 +247,7 @@ class _SubscriptionPageState extends State<SubscriptionPage>
       }
       if (!mounted) return;
       if (widget.popAfterActivate && navigator.canPop()) {
-        navigator.pop();
+        navigator.pop(true);
         return;
       }
     }
@@ -321,6 +331,11 @@ class _SubscriptionPageState extends State<SubscriptionPage>
                   ],
                 ),
               ),
+            const SizedBox(height: kSpaceL),
+            Text(
+              context.tr('plan_terms'),
+              style: const TextStyle(fontSize: 14, color: kMuted, height: 1.4),
+            ),
           ],
         ),
       ),
@@ -454,10 +469,12 @@ class _PurchaseNotice extends StatelessWidget {
                       children: [
                         Text(
                           failure != null && phase == PurchasePhase.failed
-                              ? accountErrorText(
-                                  context,
-                                  AccountApiException(failure),
-                                )
+                              ? (failure == AccountError.unavailable
+                                    ? context.tr('pay_unavailable')
+                                    : accountErrorText(
+                                        context,
+                                        AccountApiException(failure),
+                                      ))
                               : context.tr(title),
                           style: TextStyle(
                             fontSize: 17,

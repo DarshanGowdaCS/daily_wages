@@ -10,10 +10,11 @@ import {
   lucideSearch,
   lucideX,
 } from '@ng-icons/lucide';
-import { AdminApi, AdminPlan, PageResult } from '../core/admin-api';
+import { AdminApi, AdminPlan, BillingProvider, PageResult, PlanVersion } from '../core/admin-api';
 import { AuthService } from '../core/auth.service';
 
 const PLAN_ID = /^[a-z][a-z0-9_]{1,39}$/;
+const PRODUCT_ID = /^[A-Za-z0-9._-]{1,120}$/;
 
 @Component({
   selector: 'app-plans-page',
@@ -26,6 +27,22 @@ const PLAN_ID = /^[a-z][a-z0-9_]{1,39}$/;
   styleUrl: './skills-page.css',
   styles: [
     `
+      .history {
+        min-height: 28px;
+        padding: 0 9px;
+        border: 1px solid #e0e6ed;
+        border-radius: 5px;
+        background: white;
+        color: #53657b;
+        font-size: 9px;
+        font-weight: 650;
+      }
+      .hint {
+        margin: 10px 0;
+        color: #718094;
+        font-size: 10px;
+        line-height: 1.5;
+      }
       .benefits {
         width: 100%;
         box-sizing: border-box;
@@ -67,6 +84,12 @@ export class PlansPage {
   recommended = false;
   isActive = true;
   displayOrder: number | null = 0;
+  description = '';
+  billingProvider: BillingProvider = 'default';
+  googleProductId = '';
+  appleProductId = '';
+  readonly history = signal<{ plan: AdminPlan; items: PlanVersion[] } | null>(null);
+  readonly historyError = signal('');
 
   constructor() {
     this.load();
@@ -131,6 +154,10 @@ export class PlansPage {
     this.recommended = false;
     this.isActive = true;
     this.displayOrder = 0;
+    this.description = '';
+    this.billingProvider = 'default';
+    this.googleProductId = '';
+    this.appleProductId = '';
     this.error.set('');
     this.modalOpen.set(true);
   }
@@ -146,8 +173,21 @@ export class PlansPage {
     this.recommended = plan.recommended;
     this.isActive = plan.isActive;
     this.displayOrder = plan.displayOrder;
+    this.description = plan.description ?? '';
+    this.billingProvider = plan.billingProvider ?? 'default';
+    this.googleProductId = plan.googleProductId ?? '';
+    this.appleProductId = plan.appleProductId ?? '';
     this.error.set('');
     this.modalOpen.set(true);
+  }
+
+  showHistory(plan: AdminPlan): void {
+    this.historyError.set('');
+    this.history.set({ plan, items: [] });
+    this.api.planVersions(plan.id).subscribe({
+      next: (out) => this.history.set({ plan, items: out.items }),
+      error: () => this.historyError.set('The version history could not be loaded.'),
+    });
   }
 
   private fields(): {
@@ -158,6 +198,10 @@ export class PlansPage {
     benefits: string[];
     recommended: boolean;
     displayOrder: number;
+    description: string | null;
+    billingProvider: BillingProvider;
+    googleProductId: string | null;
+    appleProductId: string | null;
   } | null {
     const name = this.name.trim();
     const priceInr = Number(this.priceInr);
@@ -165,6 +209,9 @@ export class PlansPage {
     const limit = this.contactLimit;
     const contactLimit = limit === null || (limit as unknown) === '' ? null : Number(limit);
     const displayOrder = Number(this.displayOrder);
+    const description = this.description.trim() || null;
+    const googleProductId = this.googleProductId.trim() || null;
+    const appleProductId = this.appleProductId.trim() || null;
     const benefits = this.benefits
       .split('\n')
       .map((line) => line.trim())
@@ -172,6 +219,11 @@ export class PlansPage {
     const valid =
       name.length >= 1 &&
       name.length <= 80 &&
+      (description === null || description.length <= 300) &&
+      (googleProductId === null || PRODUCT_ID.test(googleProductId)) &&
+      (appleProductId === null || PRODUCT_ID.test(appleProductId)) &&
+      (this.billingProvider !== 'google_play' || googleProductId !== null) &&
+      (this.billingProvider !== 'app_store' || appleProductId !== null) &&
       Number.isInteger(priceInr) &&
       priceInr >= 0 &&
       priceInr <= 1_000_000 &&
@@ -194,6 +246,10 @@ export class PlansPage {
       benefits,
       recommended: this.recommended,
       displayOrder,
+      description,
+      billingProvider: this.billingProvider,
+      googleProductId,
+      appleProductId,
     };
   }
 
@@ -202,7 +258,7 @@ export class PlansPage {
     const fields = this.fields();
     if (!fields) {
       this.error.set(
-        'Check the values: a name, a whole-number price and duration, a contact limit of 1 or more (or empty for no limit), up to 10 benefits of 120 characters, and a display order from 0 to 9999.',
+        'Check the values: a name, a whole-number price and duration, a contact limit of 1 or more (or empty for no limit), up to 10 benefits of 120 characters, a display order from 0 to 9999, a description under 300 characters, and a product id for the store you choose.',
       );
       return;
     }
@@ -225,7 +281,11 @@ export class PlansPage {
       next: (plan) => {
         this.saving.set(false);
         this.modalOpen.set(false);
-        this.notice.set(`Saved ${plan.name}. The change applies to new purchases only.`);
+        const versioned = plan.version && plan.version > 1 ? ` (version ${plan.version})` : '';
+        this.notice.set(
+          `Saved ${plan.name}${versioned}. The change applies to new purchases only.` +
+            (plan.warnings?.length ? ` ${plan.warnings.join(' ')}` : ''),
+        );
         this.load();
       },
       error: (error: unknown) => {

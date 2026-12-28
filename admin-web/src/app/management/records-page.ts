@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { DecimalPipe } from '@angular/common';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronLeft, lucideChevronRight, lucideRefreshCw, lucideSearch } from '@ng-icons/lucide';
@@ -11,11 +11,11 @@ import { AuthService } from '../core/auth.service';
 
 interface Column { key: string; label: string; }
 interface Filter { key: string; label: string; options: Array<{ value: string; label: string }>; }
-interface ResourceConfig { title: string; endpoint: string; description: string; columns: Column[]; filters: Filter[]; statusActions?: boolean; writeAction?: string; }
+interface ResourceConfig { title: string; endpoint: string; description: string; columns: Column[]; filters: Filter[]; statusActions?: boolean; writeAction?: string; link?: { column: string; base: string; idKey: string }; revokeAction?: boolean; }
 
 @Component({
   selector: 'app-records-page',
-  imports: [FormsModule, NgIcon, DecimalPipe],
+  imports: [FormsModule, NgIcon, DecimalPipe, RouterLink],
   providers: [provideIcons({ lucideChevronLeft, lucideChevronRight, lucideRefreshCw, lucideSearch })],
   templateUrl: './records-page.html',
   styleUrl: './records-page.css',
@@ -89,6 +89,34 @@ export class RecordsPage {
     });
   }
 
+  canRevoke(item: Record<string, unknown>): boolean {
+    const user = this.auth.user();
+    if (!this.config()?.revokeAction || !user || item['status'] !== 'active') return false;
+    return user.role === 'super_admin' || user.permissions.includes('subscriptions.write');
+  }
+
+  showActions(): boolean {
+    return this.canChangeStatus() || (!!this.config()?.revokeAction && this.canRevoke({ status: 'active' }));
+  }
+
+  revoke(item: Record<string, unknown>): void {
+    const id = String(item['id'] ?? '');
+    if (!id || this.acting()) return;
+    const who = String(item['businessName'] ?? 'this business');
+    const reason = window.prompt(`Revoke the subscription of ${who}? Access ends immediately. Enter a reason (3 to 200 characters):`);
+    if (reason === null) return;
+    if (reason.trim().length < 3 || reason.trim().length > 200) {
+      this.error.set('A reason of 3 to 200 characters is required to revoke a subscription.');
+      return;
+    }
+    this.acting.set(id);
+    this.error.set('');
+    this.api.revokeSubscription(id, reason.trim()).subscribe({
+      next: () => { this.acting.set(''); this.load(); },
+      error: () => { this.acting.set(''); this.error.set('The subscription could not be revoked. Check your access and try again.'); },
+    });
+  }
+
   setFilter(key: string, value: string): void {
     this.filters.set({ ...this.filters(), [key]: value });
     this.cursors.set([undefined]);
@@ -121,9 +149,9 @@ export class RecordsPage {
 
   statusClass(value: unknown): string {
     const status = String(value ?? '').toLowerCase();
-    if (['active', 'available', 'approved', 'paid', 'enabled'].includes(status)) return 'status good';
-    if (['blocked', 'rejected', 'expired', 'failed', 'disabled'].includes(status)) return 'status bad';
-    if (['pending', 'review', 'paymentpending'].includes(status)) return 'status pending';
+    if (['active', 'available', 'approved', 'paid', 'enabled', 'processed', 'successful'].includes(status)) return 'status good';
+    if (['blocked', 'rejected', 'expired', 'failed', 'disabled', 'revoked'].includes(status)) return 'status bad';
+    if (['pending', 'review', 'paymentpending', 'created', 'processing', 'requested'].includes(status)) return 'status pending';
     return 'status neutral';
   }
 }

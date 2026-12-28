@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
-export type AdminRole = 'super_admin' | 'operations_admin' | 'finance_admin';
+export type AdminRole = 'super_admin' | 'operations_admin' | 'finance_admin' | 'support_admin';
 
 export interface AdminUser {
   id: string;
@@ -64,20 +64,109 @@ export interface AdminSkill {
   updatedAt?: string;
 }
 
+export type BillingProvider = 'default' | 'razorpay' | 'google_play' | 'app_store';
+
 export interface AdminPlan {
   id: string;
   name: string;
+  description?: string | null;
   priceInr: number;
+  currency?: string;
   durationDays: number;
   contactLimit: number | null;
   benefits: string[];
   recommended: boolean;
   isActive: boolean;
   displayOrder: number;
+  version?: number;
+  billingProvider?: BillingProvider;
+  googleProductId?: string | null;
+  appleProductId?: string | null;
+  renewalType?: 'prepaid';
+  warnings?: string[];
   updatedAt?: string;
 }
 
-export type AdminPlanChanges = Partial<Omit<AdminPlan, 'id' | 'updatedAt'>>;
+export type AdminPlanChanges = Partial<Omit<AdminPlan, 'id' | 'updatedAt' | 'version' | 'warnings'>>;
+
+export interface PlanVersion {
+  version: number;
+  current: boolean;
+  effectiveFrom: string;
+  name: string;
+  description: string | null;
+  priceInr: number;
+  durationDays: number;
+  contactLimit: number | null;
+  benefits: string[];
+}
+
+export type PaymentStatus =
+  | 'created'
+  | 'pending'
+  | 'processing'
+  | 'paid'
+  | 'failed'
+  | 'cancelled'
+  | 'refunded'
+  | 'partially_refunded';
+
+export interface AdminRefund {
+  id: string;
+  purchaseId: string;
+  amountInr: number;
+  status: 'requested' | 'processing' | 'processed' | 'failed';
+  reason: string | null;
+  providerRefundId: string | null;
+  requestedAt: string;
+  processedAt: string | null;
+}
+
+export interface PaymentDetail {
+  reference: string;
+  businessName: string;
+  planName: string;
+  planVersion: number;
+  amountInr: number;
+  currency: string;
+  status: PaymentStatus;
+  provider: string | null;
+  providerRef: string | null;
+  providerPaymentId: string | null;
+  storeTransactionId: string | null;
+  platform: string | null;
+  refundedAmountInr: number;
+  createdAt: string;
+  settledAt: string | null;
+  statusHistory: Array<{ status: string; at: string; reason: string | null }>;
+  subscription: {
+    id: string;
+    startsAt: string;
+    expiresAt: string;
+    cancelledAt: string | null;
+    cancelReason: string | null;
+  } | null;
+  refunds: AdminRefund[];
+  events: Array<{ provider: string; type: string; outcome: string; detail: string | null; receivedAt: string }>;
+  audit: Array<{ actor: string; action: string; at: string; detail: Record<string, unknown> | null }>;
+}
+
+export interface RevenueRow {
+  grossInr: number;
+  refundedInr: number;
+  netInr: number;
+  payments: number;
+  refunds: number;
+}
+
+export interface RevenueReport {
+  from: string;
+  to: string;
+  totals: Omit<RevenueRow, 'payments'> & { successfulPayments: number };
+  daily: Array<RevenueRow & { period: string }>;
+  monthly: Array<RevenueRow & { period: string }>;
+  byPlan: Array<RevenueRow & { planId: string; planName: string }>;
+}
 
 const API = '/api/admin/v1';
 
@@ -185,6 +274,10 @@ export class AdminApi {
       | 'benefits'
       | 'recommended'
       | 'displayOrder'
+      | 'description'
+      | 'billingProvider'
+      | 'googleProductId'
+      | 'appleProductId'
     >,
   ): Observable<AdminPlan> {
     return this.http.post<AdminPlan>(`${API}/plans`, value, { withCredentials: true });
@@ -194,5 +287,43 @@ export class AdminApi {
     return this.http.patch<AdminPlan>(`${API}/plans/${encodeURIComponent(id)}`, value, {
       withCredentials: true,
     });
+  }
+
+  planVersions(id: string): Observable<{ items: PlanVersion[] }> {
+    return this.http.get<{ items: PlanVersion[] }>(
+      `${API}/plans/${encodeURIComponent(id)}/versions`,
+      { withCredentials: true },
+    );
+  }
+
+  paymentDetail(reference: string): Observable<PaymentDetail> {
+    return this.http.get<PaymentDetail>(`${API}/payments/${encodeURIComponent(reference)}`, {
+      withCredentials: true,
+    });
+  }
+
+  /** Omit the amount to refund whatever is left of the payment. */
+  refundPayment(
+    reference: string,
+    value: { amountInr?: number; reason: string },
+  ): Observable<{ refund: AdminRefund; manual?: boolean }> {
+    return this.http.post<{ refund: AdminRefund; manual?: boolean }>(
+      `${API}/payments/${encodeURIComponent(reference)}/refund`,
+      value,
+      { withCredentials: true },
+    );
+  }
+
+  revokeSubscription(id: string, reason: string): Observable<{ ok: true }> {
+    return this.http.post<{ ok: true }>(
+      `${API}/subscriptions/${encodeURIComponent(id)}/revoke`,
+      { reason },
+      { withCredentials: true },
+    );
+  }
+
+  revenue(from: string, to: string): Observable<RevenueReport> {
+    const params = new HttpParams().set('from', from).set('to', to);
+    return this.http.get<RevenueReport>(`${API}/revenue`, { params, withCredentials: true });
   }
 }

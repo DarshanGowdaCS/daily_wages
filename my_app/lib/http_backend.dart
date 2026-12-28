@@ -6,6 +6,7 @@ import 'account_api.dart';
 import 'contact_access.dart';
 import 'job_request.dart';
 import 'models.dart';
+import 'store_billing.dart';
 import 'subscription_api.dart';
 import 'worker_directory.dart';
 
@@ -223,10 +224,15 @@ class HttpWorkerDirectory implements WorkerDirectory {
     final definitions = body is Map ? body['skills'] : null;
     if (definitions is List) {
       final translations = <String, Map<AppLanguage, String>>{};
+      final images = <String, String>{};
       for (final definition in definitions) {
         if (definition is! Map || definition['id'] is! String) continue;
         final id = definition['id'] as String;
         if (_skill(id) == null || definition['names'] is! Map) continue;
+        final image = definition['imageUrl'];
+        if (image is String && image.startsWith('/skill-images/')) {
+          images[id] = client.absoluteUrl(image);
+        }
         final names = definition['names'] as Map;
         final localized = <AppLanguage, String>{};
         for (final (locale, language) in const [
@@ -244,6 +250,7 @@ class HttpWorkerDirectory implements WorkerDirectory {
         if (localized.isNotEmpty) translations[id] = localized;
       }
       Skill.applyServerLabels(translations);
+      Skill.applyServerImages(images);
     }
     return [for (final id in ids) ?_skill(id)];
   }
@@ -368,13 +375,29 @@ class HttpContactAccessService implements ContactAccessService {
 }
 
 /// Real [SubscriptionApi]: `GET /subscription`, `GET /subscription/plans`,
-/// `POST /subscription/purchases` and `GET /subscription/purchases/{id}`.
+/// `POST /subscription/purchases`, `GET /subscription/purchases/{id}` and the
+/// payment and plan history. Purchases carry `x-platform` so the server can
+/// pick the payment route that is allowed on this platform.
 class HttpSubscriptionApi implements SubscriptionApi {
-  HttpSubscriptionApi(this.client);
+  HttpSubscriptionApi(this.client, {String? platform})
+    : platform = platform ?? _devicePlatform();
 
   final BackendClient client;
+  final String platform;
 
-  static Map<String, Object?> _map(({int status, Object? body}) res) {
+  static String _devicePlatform() => Platform.isIOS
+      ? 'ios'
+      : Platform.isAndroid
+      ? 'android'
+      : 'web';
+
+  static Map<String, Object?> _map(
+    ({int status, Object? body}) res, {
+    Set<int> unavailableOn = const {},
+  }) {
+    if (unavailableOn.contains(res.status)) {
+      throw const AccountApiException(AccountError.unavailable);
+    }
     if (res.status != 200 && res.status != 201) {
       throw BackendClient.errorFor(res.status);
     }
@@ -392,11 +415,83 @@ class HttpSubscriptionApi implements SubscriptionApi {
     final expires = json['expiresAt'];
     final left = json['contactsRemaining'];
     final name = json['planName'];
+    final days = json['daysRemaining'];
+    final used = json['contactsUsed'];
     return SubscriptionInfo(
       state ?? SubscriptionState.notSubscribed,
       planName: name is String ? name : null,
       expiresAt: expires is String ? DateTime.tryParse(expires) : null,
       contactsRemaining: left is int ? left : null,
+      daysRemaining: days is int ? days : null,
+      contactsUsed: used is int ? used : null,
+    );
+  }
+
+  @override
+  Future<List<PaymentRecord>> paymentHistory() async {
+    final list = _map(
+      await client.send('GET', '/payments/history'),
+    )['payments'];
+    if (list is! List) throw const AccountApiException(AccountError.failed);
+    return [
+      for (final json in list)
+        if (json is Map<String, Object?>) ?_payment(json),
+    ];
+  }
+
+  static PaymentRecord? _payment(Map<String, Object?> json) {
+    final id = json['id'];
+    final name = json['planName'];
+    final amount = json['amountInr'];
+    final status = json['status'];
+    if (id is! String ||
+        name is! String ||
+        amount is! int ||
+        status is! String) {
+      return null;
+    }
+    final created = json['createdAt'];
+    final refunded = json['refundedAmountInr'];
+    return PaymentRecord(
+      id: id,
+      planName: name,
+      amountInr: amount,
+      status: status,
+      createdAt: created is String ? DateTime.tryParse(created) : null,
+      refundedAmountInr: refunded is int ? refunded : 0,
+    );
+  }
+
+  @override
+  Future<List<SubscriptionPeriod>> subscriptionHistory() async {
+    final list = _map(
+      await client.send('GET', '/subscription/history'),
+    )['subscriptions'];
+    if (list is! List) throw const AccountApiException(AccountError.failed);
+    return [
+      for (final json in list)
+        if (json is Map<String, Object?>) ?_period(json),
+    ];
+  }
+
+  static SubscriptionPeriod? _period(Map<String, Object?> json) {
+    final id = json['id'];
+    final name = json['planName'];
+    final status = json['status'];
+    if ((id is! String && id is! int) || name is! String || status is! String) {
+      return null;
+    }
+    DateTime? date(Object? v) => v is String ? DateTime.tryParse(v) : null;
+    final used = json['contactsUsed'];
+    final limit = json['contactsLimit'];
+    return SubscriptionPeriod(
+      id: '$id',
+      planName: name,
+      status: status,
+      startsAt: date(json['startsAt']),
+      expiresAt: date(json['expiresAt']),
+      contactsUsed: used is int ? used : null,
+      contactsLimit: limit is int && limit > 0 ? limit : null,
     );
   }
 
@@ -446,13 +541,20 @@ class HttpSubscriptionApi implements SubscriptionApi {
       await client.send(
         'POST',
         '/subscription/purchases',
-        headers: {'Idempotency-Key': idempotencyKey},
+        headers: {'Idempotency-Key': idempotencyKey, 'x-platform': platform},
         json: {'planId': planId},
       ),
+      // The server has no payment route for this platform or provider yet.
+      unavailableOn: const {409, 501, 502, 503},
     );
     final id = json['orderId'];
     final url = json['checkoutUrl'];
+    final product = json['productId'];
     final checkout = url is String ? Uri.tryParse(url) : null;
+    // A store plan has a product to buy and nothing to open.
+    if (id is String && url == null && product is String && product.isNotEmpty) {
+      return PurchaseOrder(id: id, productId: product);
+    }
     if (id is! String || checkout == null || !_safeCheckout(checkout)) {
       throw const AccountApiException(AccountError.failed);
     }
@@ -473,8 +575,81 @@ class HttpSubscriptionApi implements SubscriptionApi {
         '/subscription/purchases/${Uri.encodeComponent(orderId)}',
       ),
     );
-    return PaymentStatus.values.asNameMap()[json['status']] ??
-        PaymentStatus.pending;
+    return PaymentStatus.fromServer(json['status']);
+  }
+
+  static Map<String, Object?> _receiptBody(StoreReceipt r) => {
+    'platform': r.platform,
+    'productId': r.productId,
+    'token': r.token,
+  };
+
+  @override
+  Future<PaymentStatus> submitStoreReceipt(
+    String orderId,
+    StoreReceipt receipt,
+  ) async {
+    final res = await client.send(
+      'POST',
+      '/subscription/purchases/${Uri.encodeComponent(orderId)}/store-receipt',
+      json: _receiptBody(receipt),
+    );
+    // The store refused the receipt, or it was already used for something else.
+    if (res.status == 402 || res.status == 409) return PaymentStatus.failed;
+    _map(res, unavailableOn: const {501, 502});
+    return PaymentStatus.paid;
+  }
+
+  @override
+  Future<RestoreResult> restoreStorePurchase(StoreReceipt receipt) async {
+    final res = await client.send(
+      'POST',
+      '/subscription/restore',
+      json: _receiptBody(receipt),
+    );
+    // Nothing to apply, or a receipt the store or server does not accept.
+    if (const {402, 404, 409}.contains(res.status)) return RestoreResult.none;
+    final json = _map(res, unavailableOn: const {501, 502});
+    return json['restored'] == true
+        ? RestoreResult.restored
+        : RestoreResult.known;
+  }
+
+  @override
+  Future<Inbox> notifications() => _inbox(client.send('GET', '/notifications'));
+
+  @override
+  Future<void> markNotificationsRead() async {
+    _map(await client.send('POST', '/notifications/read', json: {}));
+  }
+
+  Future<Inbox> _inbox(Future<({int status, Object? body})> request) async {
+    final json = _map(await request);
+    final list = json['notifications'];
+    final unread = json['unread'];
+    if (list is! List) throw const AccountApiException(AccountError.failed);
+    return Inbox(
+      unread: unread is int ? unread : 0,
+      items: [
+        for (final item in list)
+          if (item is Map<String, Object?>) ?_notification(item),
+      ],
+    );
+  }
+
+  static AppNotification? _notification(Map<String, Object?> json) {
+    final id = json['id'];
+    final kind = json['kind'];
+    if (id is! String || kind is! String) return null;
+    final at = json['createdAt'];
+    final data = json['data'];
+    return AppNotification(
+      id: id,
+      kind: kind,
+      createdAt: at is String ? DateTime.tryParse(at) : null,
+      data: data is Map<String, Object?> ? data : const {},
+      read: json['read'] == true,
+    );
   }
 }
 

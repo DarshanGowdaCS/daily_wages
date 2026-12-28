@@ -55,3 +55,35 @@ Source: `server/server.js`, `server/admin/api.js`. Auth column: "dev token" = `A
 - `POST /subscription/purchases/:id/store-receipt` (mobile, authenticated): 501 when store billing is not configured (default), 404 unknown purchase, 409 not pending, 400 invalid body, 502 provider error, 402 receipt invalid, 409 receipt already used, 200 when the provider confirms.
 - `POST /api/admin/v1/plans` and `PATCH /api/admin/v1/plans/:id` are used by the Angular plans page.
 - Server option `OTP_APP_HASH` appends the Android SMS Retriever app hash to OTP messages.
+
+## Billing update
+
+Mobile (business token; routes keep their existing names):
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/subscription` | Adds `autoRenew:false`, `daysRemaining`, `contactsUsed`, `contactsLimit`, `pendingOrderId` |
+| POST | `/subscription/purchases` | `Idempotency-Key` and optional `x-platform` (android/ios/web). 409 `payment_method_unavailable`, 501 `store_billing_unavailable`, 503 `payments_unavailable`, 502 `payment_unavailable` |
+| POST | `/subscription/purchases/:id/cancel` | Abandon an unpaid checkout; a later verified payment still settles |
+| GET | `/subscription/history` | `{subscriptions}` |
+| GET | `/payments/history` | `{payments}` |
+| POST | `/subscription/restore` | Store receipt (`platform`, `productId`, `token`); 200 `{restored}` (`false` when the server already had it), 404 nothing to restore, 402/409 refused, 501 when that store is not configured, 502 store unreachable |
+| GET | `/notifications` | In-app inbox, newest first: `{unread, notifications:[{id,kind,data,createdAt,read}]}`. Plan reminders are created when this is read. Kinds: `payment_succeeded`, `payment_failed`, `payment_refunded`, `subscription_expiring`, `subscription_expired`, `subscription_revoked` |
+| POST | `/notifications/read` | Marks the inbox read; `{}` body; returns `{unread}` |
+| POST | `/webhooks/razorpay` | `X-Razorpay-Signature`; `payment_link.paid/expired/cancelled`, `payment.failed` (order stays open), `refund.processed`, `refund.failed` |
+| POST | `/webhooks/payment` | Generic signed JSON (reference provider) |
+
+Admin (`/api/admin/v1`):
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/plans`, `/plans/:id/versions` | `subscriptions.read` |
+| POST, PATCH | `/plans`, `/plans/:id` | `subscriptions.write` (price changes create a version) |
+| GET | `/payments`, `/payments/:ref` | `payments.read` (filters: status, provider, search) |
+| POST | `/payments/:ref/refund` | `payments.refund` (`amountInr?`, `reason`) |
+| GET | `/refunds` | `payments.read` |
+| GET | `/revenue?from&to` | `reports.revenue` |
+| GET | `/subscriptions?status=` | `subscriptions.read` |
+| POST | `/subscriptions/:id/revoke` | `subscriptions.write` (`reason`) |
+
+Environment: see `server/.env.example` (`RAZORPAY_*`, `GOOGLE_PLAY_*`, `PAYMENT_POLICY_VERIFIED`, `EXTERNAL_PAYMENT_PLATFORMS`, `PAYMENT_WEBHOOK_SECRET`). A store plan's `POST /subscription/purchases` answer has `productId` and no `checkoutUrl`; Google Play receipts are verified with the Android Publisher API.

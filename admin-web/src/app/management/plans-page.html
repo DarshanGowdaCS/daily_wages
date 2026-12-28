@@ -68,9 +68,12 @@
                 <th scope="col">PRICE (INR)</th>
                 <th scope="col">DAYS</th>
                 <th scope="col">CONTACT LIMIT</th>
+                <th scope="col">VERSION</th>
+                <th scope="col">BILLING</th>
                 <th scope="col">RECOMMENDED</th>
                 <th scope="col">STATUS</th>
                 <th scope="col">ORDER</th>
+                <th scope="col"><span class="visually-hidden">History</span></th>
                 @if (canWrite()) {
                   <th scope="col"><span class="visually-hidden">Actions</span></th>
                 }
@@ -87,6 +90,8 @@
                   <td>{{ plan.priceInr }}</td>
                   <td>{{ plan.durationDays }}</td>
                   <td>{{ plan.contactLimit ?? 'Unlimited' }}</td>
+                  <td>v{{ plan.version ?? 1 }}</td>
+                  <td>{{ (plan.billingProvider ?? 'default').replaceAll('_', ' ') }} · prepaid</td>
                   <td>{{ plan.recommended ? 'Yes' : 'No' }}</td>
                   <td>
                     <span [class]="plan.isActive ? 'status active' : 'status inactive'">{{
@@ -94,6 +99,7 @@
                     }}</span>
                   </td>
                   <td>{{ plan.displayOrder }}</td>
+                  <td><button class="history" (click)="showHistory(plan)">Versions</button></td>
                   @if (canWrite()) {
                     <td><button class="edit" (click)="openEdit(plan)">Edit</button></td>
                   }
@@ -201,6 +207,30 @@
                 required
             /></label>
           </div>
+          <div class="field-grid">
+            <label
+              >Billing channel
+              <select name="billingProvider" [(ngModel)]="billingProvider">
+                <option value="default">Default (web gateway)</option>
+                <option value="razorpay">Razorpay</option>
+                <option value="google_play">Google Play</option>
+                <option value="app_store">App Store</option>
+              </select></label
+            ><label
+              >Google Play product id
+              <input name="googleProductId" maxlength="120" [(ngModel)]="googleProductId" /></label
+            ><label
+              >App Store product id
+              <input name="appleProductId" maxlength="120" [(ngModel)]="appleProductId" /></label
+            ><label
+              >Description (shown on the plan card)
+              <input name="description" maxlength="300" [(ngModel)]="description" /></label>
+          </div>
+          <p class="hint">
+            Plans are prepaid and renew only when the customer buys again; there is no automatic
+            recurring charge. Store prices are set in Google Play Console and App Store Connect,
+            so update the store product before changing a price here.
+          </p>
           <div class="translations-heading"><b>Benefits</b><span>One per line, up to 10</span></div>
           <textarea
             name="benefits"
@@ -232,6 +262,43 @@
             </button>
           </div>
         </form>
+      </section>
+    </div>
+  }
+  @if (history(); as h) {
+    <div class="modal-backdrop" role="presentation" (click)="$event.target === $event.currentTarget ? history.set(null) : null">
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="plan-history-title">
+        <div class="modal-head">
+          <div>
+            <div class="eyebrow">VERSION HISTORY</div>
+            <h2 id="plan-history-title">{{ h.plan.name }}</h2>
+          </div>
+          <button class="close" aria-label="Close" (click)="history.set(null)">
+            <ng-icon name="lucideX" size="18" />
+          </button>
+        </div>
+        @if (historyError()) {
+          <div class="notice error" role="alert">{{ historyError() }}</div>
+        }
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr><th scope="col">VERSION</th><th scope="col">FROM</th><th scope="col">PRICE (INR)</th><th scope="col">DAYS</th><th scope="col">CONTACTS</th></tr>
+            </thead>
+            <tbody>
+              @for (v of h.items; track v.version) {
+                <tr>
+                  <td>v{{ v.version }}{{ v.current ? ' (current)' : '' }}</td>
+                  <td>{{ v.effectiveFrom }}</td>
+                  <td>{{ v.priceInr }}</td>
+                  <td>{{ v.durationDays }}</td>
+                  <td>{{ v.contactLimit ?? 'Unlimited' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="hint">Each purchase keeps the version it was bought under.</p>
       </section>
     </div>
   }

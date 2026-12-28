@@ -24,11 +24,13 @@ const collections = [
   "counters", "admin_users", "admin_sessions", "admin_mfa_challenges", "admin_auth_throttles",
   "skills", "subscription_plans", "mobile_users", "mobile_otp_challenges", "mobile_sessions",
   "workers", "businesses", "purchases", "subscriptions", "contact_events", "account_deletions",
-  "media_assets", "migration_runs",
+  "media_assets", "migration_runs", "payment_events", "refunds", "plan_versions", "notifications",
 ];
-const auditCollection = "admin_audit_events";
+const auditCollections = ["admin_audit_events", "billing_audit_logs"];
 const dataActions = ["find", "insert", "update", "remove"];
-const schemaActions = ["createCollection", "createIndex", "collMod", "listIndexes", "listCollections"];
+const schemaActions = [
+  "createCollection", "createIndex", "dropIndex", "collMod", "listIndexes", "listCollections",
+];
 
 const privileges = [];
 for (const name of databases) {
@@ -40,10 +42,12 @@ for (const name of databases) {
   }
   // Database level: needed to list collections (to create or update the missing ones).
   privileges.push({ resource: { db: name, collection: "" }, actions: ["listCollections"] });
-  privileges.push({
-    resource: { db: name, collection: auditCollection },
-    actions: ["find", "insert", ...schemaActions],
-  });
+  for (const auditCollection of auditCollections) {
+    privileges.push({
+      resource: { db: name, collection: auditCollection },
+      actions: ["find", "insert", ...schemaActions],
+    });
+  }
   if (name.endsWith("_test")) {
     privileges.push({
       resource: { db: name, collection: "" },

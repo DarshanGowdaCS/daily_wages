@@ -10,6 +10,7 @@ import 'job_request.dart';
 import 'models.dart';
 import 'request_flow.dart';
 import 'session_store.dart';
+import 'store_billing.dart';
 import 'strings.dart';
 import 'subscription_api.dart';
 import 'theme.dart';
@@ -33,6 +34,7 @@ class AppState extends ChangeNotifier {
     WorkerDirectory? workerDirectory,
     RequestApi? requestApi,
     SubscriptionApi? subscriptionApi,
+    this.storeBilling,
     this.authApi,
     this.tokens,
     this.store,
@@ -80,6 +82,9 @@ class AppState extends ChangeNotifier {
 
   /// Plans, status and purchases; the default is an in-memory demo.
   late final SubscriptionApi subscriptionApi;
+
+  /// The device's store for plans bought there; null when the device has none.
+  final StoreBillingGateway? storeBilling;
 
   /// Requests this business has sent, kept while they are open.
   late final RequestCenter requests;
@@ -497,6 +502,49 @@ class AppState extends ChangeNotifier {
   Future<void> refreshSubscription() async {
     subscription = await subscriptionApi.status();
     notifyListeners();
+  }
+
+  /// Applies purchases the store still holds (for example after a reinstall or
+  /// a crash before the server answered), then asks the server for the plan.
+  /// Returns how many of them switched a plan on. Throws when the server
+  /// cannot be asked.
+  Future<int> restorePurchases() async {
+    var restored = 0;
+    final gateway = storeBilling;
+    if (gateway != null) {
+      List<StoreReceipt> held;
+      try {
+        held = await gateway.unfinished();
+      } on Object {
+        held = const [];
+      }
+      for (final receipt in held) {
+        final result = await subscriptionApi.restoreStorePurchase(receipt);
+        if (result == RestoreResult.none) continue;
+        if (result == RestoreResult.restored) restored++;
+        try {
+          await gateway.finish(receipt);
+        } on Object {
+          // Still held by the store; the next restore finishes it.
+        }
+      }
+    }
+    await refreshSubscription();
+    return restored;
+  }
+
+  /// The in-app inbox as the server last reported it.
+  Inbox inbox = Inbox.empty;
+
+  /// Throws when the server cannot be asked; the last inbox stays.
+  Future<void> refreshInbox() async {
+    inbox = await subscriptionApi.notifications();
+    notifyListeners();
+  }
+
+  Future<void> markInboxRead() async {
+    await subscriptionApi.markNotificationsRead();
+    await refreshInbox();
   }
 
   // ---- Find workers (business) ----

@@ -9,11 +9,15 @@ import '../../theme.dart';
 import '../../widgets.dart';
 import 'subscription_page.dart';
 
-void openSubscription(BuildContext context) => Navigator.of(context).push(
-  MaterialPageRoute<void>(
-    builder: (_) => const SubscriptionPage(popAfterActivate: true),
-  ),
-);
+/// Opens the plans. Completes with `true` when the server confirmed a payment
+/// and the user came back.
+Future<bool> openSubscription(BuildContext context) async =>
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => const SubscriptionPage(popAfterActivate: true),
+      ),
+    ) ??
+    false;
 
 /// The one action on worker details. The server decides: with an active plan
 /// and the worker's consent it returns the number and a sheet shows it; with
@@ -30,7 +34,9 @@ class ContactButton extends StatefulWidget {
 class _ContactButtonState extends State<ContactButton> {
   bool _busy = false;
 
-  Future<void> _contact() async {
+  // [retry] is set when the user comes back from buying a plan: the worker they
+  // chose is asked about again, so the purchase does not lose their place.
+  Future<void> _contact({bool retry = false}) async {
     if (_busy) return;
     setState(() => _busy = true);
     final ContactAccessResult result;
@@ -57,15 +63,22 @@ class _ContactButtonState extends State<ContactButton> {
           phoneNumber: result.phoneNumber!,
         );
       case ContactAccessStatus.subscriptionRequired:
-        openSubscription(context);
+        if (retry) return;
+        await _buyThenRetry();
       case ContactAccessStatus.limitReached:
+        if (retry) return;
         showSnack(context, context.tr('contact_limit'));
-        openSubscription(context);
+        await _buyThenRetry();
       case ContactAccessStatus.workerNotSharing:
         showSnack(context, context.tr('contact_not_shared'));
       case ContactAccessStatus.notFound:
         showSnack(context, context.tr('contact_not_found'));
     }
+  }
+
+  Future<void> _buyThenRetry() async {
+    final bought = await openSubscription(context);
+    if (bought && mounted) await _contact(retry: true);
   }
 
   @override

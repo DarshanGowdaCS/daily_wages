@@ -14,6 +14,9 @@ const { createMobileAuth } = require("./mobile/auth");
 const { createMobileAccount } = require("./mobile/account");
 const { createOtpProvider } = require("./mobile/otp-provider");
 const { createDisabledStoreBilling, PLATFORMS } = require("./mobile/store-billing");
+const { createBillingService } = require("./billing/service");
+const { createReferenceProvider } = require("./billing/providers");
+const { loadBillingConfig } = require("./billing/config");
 
 // Sample catalogue; a real deployment loads plans from its own store.
 const DEFAULT_PLANS = [
@@ -90,6 +93,23 @@ function createServer(options = {}) {
       skillIds: SKILLS,
       now,
     });
+  // Without an injected service the reference provider is used (development and
+  // tests); extra providers can be injected through `paymentProviders`.
+  const billing =
+    options.billing ??
+    createBillingService({
+      store,
+      providers: [
+        createReferenceProvider({ webhookSecret, checkoutUrl }),
+        ...(options.paymentProviders ?? []),
+      ],
+      storeBilling,
+      now,
+      log,
+      pendingPaymentMs,
+      reconcileEveryMs: options.reconcileEveryMs,
+      externalPlatforms: options.externalPlatforms,
+    });
   const requests = new Map();
   const byKey = new Map();
   const createdAt = new Map();
@@ -137,31 +157,9 @@ function createServer(options = {}) {
     }
   }
 
-  const expirePurchases = () => store.expirePending(now() - pendingPaymentMs);
-
-  function isActive(sub) {
-    return Boolean(sub) && !sub.cancelled && sub.expiresAt > now();
-  }
-
-  async function subscriptionView(businessId) {
-    await expirePurchases();
-    const sub = await store.currentSubscription(businessId);
-    const waiting = await store.hasPendingPurchase(businessId);
-    let state = "notSubscribed";
-    if (isActive(sub)) state = "active";
-    else if (waiting) state = "paymentPending";
-    else if (sub?.cancelled) state = "cancelled";
-    else if (sub) state = "expired";
-    const out = { state };
-    if (sub) {
-      out.planName = sub.planName;
-      out.expiresAt = new Date(sub.expiresAt).toISOString();
-      if (state === "active" && sub.limit != null) {
-        out.contactsRemaining = Math.max(0, sub.limit - sub.contacted);
-      }
-    }
-    return out;
-  }
+  const expirePurchases = billing.expire;
+  const isActive = billing.isActive;
+  const subscriptionView = billing.subscriptionView;
 
   function withinRate(map, key, limit) {
     const minute = Date.now() - 60000;
@@ -284,19 +282,6 @@ function createServer(options = {}) {
     return parseJson(await readRaw(req));
   }
 
-  function validSignature(raw, header) {
-    if (!webhookSecret || typeof header !== "string") return false;
-    const expected = crypto
-      .createHmac("sha256", webhookSecret)
-      .update(raw)
-      .digest();
-    const given = Buffer.from(header, "hex");
-    return (
-      given.length === expected.length &&
-      crypto.timingSafeEqual(given, expected)
-    );
-  }
-
   function reply(res, status, body) {
     const text = body === undefined ? "" : JSON.stringify(body);
     res.writeHead(status, {
@@ -352,40 +337,16 @@ function createServer(options = {}) {
       if (await adminApi.handle(req, res, url)) return;
     }
 
-    // The payment provider calls this; it carries no user token, only a signature.
-    if (req.method === "POST" && path === "/webhooks/payment") {
-      const raw = await readRaw(req);
-      if (!validSignature(raw, req.headers["x-signature"])) {
-        return reply(res, 401, { error: "bad signature" });
-      }
-      const event = parseJson(raw);
-      await expirePurchases();
-      const purchase =
-        typeof event.orderId === "string"
-          ? await store.getPurchase(event.orderId)
-          : null;
-      if (!purchase) return reply(res, 404, { error: "not found" });
-      if (purchase.status !== "pending") return reply(res, 200, { ok: true });
-      if (event.status === "paid") {
-        if (event.amountInr !== purchase.amountInr)
-          return reply(res, 400, { error: "amount" });
-        // Only a verified payment event reaches this point.
-        const sub = await store.activatePurchase(purchase.id);
-        if (sub) {
-          log(
-            JSON.stringify({
-              event: "subscription",
-              business: purchase.businessId,
-              plan: purchase.planId,
-            }),
-          );
-        }
-      } else if (event.status === "failed" || event.status === "cancelled") {
-        await store.setPurchaseStatus(purchase.id, event.status);
-      } else {
-        return reply(res, 400, { error: "status" });
-      }
-      return reply(res, 200, { ok: true });
+    // Payment providers call these; they carry no user token, only a signature.
+    // `/webhooks/payment` is the generic signed-JSON contract kept for the reference provider.
+    const hook = path.match(/^\/webhooks\/(payment|razorpay)$/);
+    if (req.method === "POST" && hook) {
+      const out = await billing.handleWebhook(
+        hook[1] === "payment" ? "reference" : hook[1],
+        await readRaw(req),
+        req.headers,
+      );
+      return reply(res, out.status, out.body);
     }
 
     if (mobileAuth && path.startsWith("/auth/")) {
@@ -418,6 +379,22 @@ function createServer(options = {}) {
         "Content-Security-Policy": "default-src 'none'",
       });
       return res.end(photo.bytes);
+    }
+
+    // Skill pictures carry no personal data; the link changes when the image does.
+    if (adminApi && req.method === "GET" && path.startsWith("/skill-images/")) {
+      const image = await adminApi.publicSkillImage(
+        path.slice("/skill-images/".length).split("/")[0],
+      );
+      if (!image) return reply(res, 404, { error: "not found" });
+      res.writeHead(200, {
+        "Content-Type": image.mime,
+        "Content-Length": image.bytes.length,
+        "Cache-Control": "public, max-age=86400",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'",
+      });
+      return res.end(image.bytes);
     }
 
     const user = await auth(req);
@@ -521,6 +498,25 @@ function createServer(options = {}) {
       return reply(res, 200, await subscriptionView(user.id));
     }
 
+    if (req.method === "GET" && path === "/notifications") {
+      if (user.role !== "business")
+        return reply(res, 403, { error: "forbidden" });
+      return reply(res, 200, await billing.inbox(user.id));
+    }
+
+    if (req.method === "POST" && path === "/notifications/read") {
+      if (user.role !== "business")
+        return reply(res, 403, { error: "forbidden" });
+      const b = await readJson(req);
+      const ids =
+        Array.isArray(b.ids) && b.ids.length <= 100 && b.ids.every((i) => typeof i === "string" && i.length <= 64)
+          ? b.ids
+          : null;
+      if (b.ids !== undefined && !ids) return reply(res, 400, { error: "ids" });
+      await billing.markRead(user.id, ids);
+      return reply(res, 200, await billing.inbox(user.id));
+    }
+
     if (req.method === "GET" && path === "/subscription/plans") {
       if (user.role !== "business")
         return reply(res, 403, { error: "forbidden" });
@@ -535,12 +531,7 @@ function createServer(options = {}) {
         return reply(res, 400, { error: "idempotency key" });
       }
       const earlier = await store.findPurchaseByKey(user.id, key);
-      if (earlier) {
-        return reply(res, 200, {
-          orderId: earlier.id,
-          checkoutUrl: checkoutUrl(earlier),
-        });
-      }
+      if (earlier) return reply(res, 200, await billing.replayView(earlier));
       const b = await readJson(req);
       const plan =
         typeof b.planId === "string" ? await store.getPlan(b.planId) : null;
@@ -548,26 +539,67 @@ function createServer(options = {}) {
       if (!withinRate(purchaseTimes, user.id, purchaseLimit)) {
         return reply(res, 429, { error: "rate limited" });
       }
-      const { purchase, created } = await store.createPurchase({
+      const platform = ["android", "ios", "web"].includes(req.headers["x-platform"])
+        ? req.headers["x-platform"]
+        : "unknown";
+      const out = await billing.start({ businessId: user.id, plan, key, platform });
+      return reply(res, out.status, out.body);
+    }
+
+    if (req.method === "GET" && (path === "/subscription/history" || path === "/payments/history")) {
+      if (user.role !== "business")
+        return reply(res, 403, { error: "forbidden" });
+      const all = await billing.history(user.id);
+      return reply(
+        res,
+        200,
+        path === "/payments/history"
+          ? { payments: all.payments }
+          : { subscriptions: all.subscriptions },
+      );
+    }
+
+    if (req.method === "POST" && path === "/subscription/restore") {
+      if (user.role !== "business")
+        return reply(res, 403, { error: "forbidden" });
+      const b = await readJson(req);
+      const text = (v) => typeof v === "string" && v.length > 0 && v.length <= 8192;
+      if (!PLATFORMS.includes(b.platform) || !text(b.productId) || !text(b.token)) {
+        return reply(res, 400, { error: "receipt" });
+      }
+      const out = await billing.restore({
         businessId: user.id,
-        plan,
-        key,
+        platform: b.platform,
+        productId: b.productId,
+        token: b.token,
       });
-      return reply(res, created ? 201 : 200, {
-        orderId: purchase.id,
-        checkoutUrl: checkoutUrl(purchase),
-      });
+      return reply(res, out.status, out.body);
     }
 
     let m = path.match(/^\/subscription\/purchases\/([\w-]+)$/);
     if (req.method === "GET" && m) {
       await expirePurchases();
+      let purchase =
+        user.role === "business" ? await store.getPurchase(m[1]) : null;
+      if (!purchase || purchase.businessId !== user.id) {
+        return reply(res, 404, { error: "not found" });
+      }
+      purchase = await billing.reconcile(purchase);
+      return reply(res, 200, billing.orderView(purchase));
+    }
+
+    // The customer abandons an unpaid checkout. A payment confirmed later by the
+    // provider still settles the order.
+    m = path.match(/^\/subscription\/purchases\/([\w-]+)\/cancel$/);
+    if (req.method === "POST" && m) {
       const purchase =
         user.role === "business" ? await store.getPurchase(m[1]) : null;
       if (!purchase || purchase.businessId !== user.id) {
         return reply(res, 404, { error: "not found" });
       }
-      return reply(res, 200, { status: purchase.status });
+      const moved = await billing.cancelPending(purchase);
+      if (!moved) return reply(res, 409, { error: "not_pending" });
+      return reply(res, 200, billing.orderView(moved));
     }
 
     // Settles a pending purchase from a store receipt, only if the store itself
@@ -583,13 +615,15 @@ function createServer(options = {}) {
       if (!purchase || purchase.businessId !== user.id) {
         return reply(res, 404, { error: "not found" });
       }
-      if (purchase.status !== "pending")
+      if (!["created", "pending", "processing"].includes(purchase.status))
         return reply(res, 409, { error: "not_pending" });
       const b = await readJson(req);
       const text = (v) => typeof v === "string" && v.length > 0 && v.length <= 8192;
       if (!PLATFORMS.includes(b.platform) || !text(b.productId) || !text(b.token)) {
         return reply(res, 400, { error: "receipt" });
       }
+      if (storeBilling.supports && !storeBilling.supports(b.platform))
+        return reply(res, 501, { error: "store_billing_unavailable" });
       let verdict;
       try {
         verdict = await storeBilling.verify({
@@ -612,6 +646,7 @@ function createServer(options = {}) {
         storeTransactionId: verdict.transactionId,
       });
       if (!sub) return reply(res, 409, { error: "already_used" });
+      await billing.notifyPaid(purchase);
       log(
         JSON.stringify({
           event: "subscription",
@@ -840,6 +875,8 @@ if (require.main === module) {
     const database = await openDatabase();
     let adminApi = null;
     let store;
+    let billing;
+    let billingConfig = null;
     let mobileAuth = null;
     const production = process.env.NODE_ENV === "production";
     if (database) {
@@ -848,8 +885,19 @@ if (require.main === module) {
       }
       await prepareDatabase(database.db);
       const { client, db, media } = database;
-      adminApi = createAdminApi({ client, db, media });
       store = createMongoStore({ client, db });
+      const config = loadBillingConfig(process.env);
+      billingConfig = config;
+      for (const warning of config.warnings) console.warn(warning);
+      billing = createBillingService({
+        store,
+        providers: config.providers,
+        storeBilling: config.storeBilling,
+        externalPlatforms: config.externalPlatforms,
+        production: config.production,
+        log: (line) => console.log(line),
+      });
+      adminApi = createAdminApi({ client, db, media, billing });
       if (process.env.SEED_DEV_WORKERS === "true") {
         if (production) throw new Error("SEED_DEV_WORKERS is not allowed in production.");
         await store.seedDevWorkers(fixtures);
@@ -878,6 +926,8 @@ if (require.main === module) {
     const { server } = createServer({
       workers: fixtures,
       store,
+      billing,
+      storeBilling: billingConfig?.storeBilling,
       mobileAuth,
       mobileAccount: mobileAuth
         ? createMobileAccount({ db: database.db, auth: mobileAuth, media: database.media, log: (line) => console.log(line) })

@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test",
+    "test": "node --test --test-concurrency=1",
     "migrate": "node admin/migrate.js",
     "admin:create": "node admin/create-admin.js",
     "migrate:pg-to-mongo": "node migration/pg-to-mongo.js"

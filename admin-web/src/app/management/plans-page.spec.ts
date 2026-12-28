@@ -114,13 +114,49 @@ describe('PlansPage', () => {
       benefits: ['One', 'Two'],
       recommended: false,
       displayOrder: 10,
+      description: null,
+      billingProvider: 'default',
+      googleProductId: null,
+      appleProductId: null,
       isActive: true,
     });
-    req.flush({ ...plan, priceInr: 249 });
+    req.flush({ ...plan, priceInr: 249, version: 2 });
     http
       .expectOne((r) => r.url === '/api/admin/v1/plans')
       .flush({ items: [], nextCursor: null, total: 0 });
     expect(page.notice()).toContain('new purchases only');
+    expect(page.notice()).toContain('version 2');
+  });
+
+  it('shows the store price warning returned by the server', () => {
+    const fixture = open(['subscriptions.write']);
+    const page = fixture.componentInstance;
+    page.openEdit({ ...plan, googleProductId: 'zludo_monthly' });
+    page.priceInr = 299;
+    page.save();
+    const req = http.expectOne('/api/admin/v1/plans/monthly');
+    expect(req.request.body.googleProductId).toBe('zludo_monthly');
+    req.flush({ ...plan, priceInr: 299, version: 2, warnings: ['Update the store product to match.'] });
+    http
+      .expectOne((r) => r.url === '/api/admin/v1/plans')
+      .flush({ items: [], nextCursor: null, total: 0 });
+    expect(page.notice()).toContain('Update the store product');
+  });
+
+  it('requires a product id for a store plan and loads version history', () => {
+    const fixture = open(['subscriptions.write']);
+    const page = fixture.componentInstance;
+    page.openEdit(plan);
+    page.billingProvider = 'google_play';
+    page.save();
+    expect(page.error()).toContain('Check the values');
+    http.expectNone('/api/admin/v1/plans/monthly');
+
+    page.showHistory(plan);
+    http.expectOne('/api/admin/v1/plans/monthly/versions').flush({
+      items: [{ version: 1, current: true, effectiveFrom: '2026-01-01', name: 'Monthly', description: null, priceInr: 199, durationDays: 30, contactLimit: null, benefits: [] }],
+    });
+    expect(page.history()?.items.length).toBe(1);
   });
 
   it('does not send invalid values or an inactive recommended plan', () => {

@@ -18,6 +18,11 @@ const COLLECTIONS = [
   "purchases",
   "subscriptions",
   "contact_events",
+  "payment_events",
+  "refunds",
+  "billing_audit_logs",
+  "plan_versions",
+  "notifications",
   "account_deletions",
   "media_assets",
   "migration_runs",
@@ -171,11 +176,32 @@ const DEFINITIONS = {
         recommended: bool,
         is_active: bool,
         display_order: { bsonType: ["int", "long"] },
+        // Commercial terms are versioned: every change to price, duration, allowance,
+        // benefits or description bumps `version` and snapshots it in plan_versions.
+        description: { bsonType: ["string", "null"], maxLength: 300 },
+        currency: oneOf("INR"),
+        version: { bsonType: ["int", "long"], minimum: 1 },
+        effective_from: nullable(date),
+        billing_provider: oneOf("default", "razorpay", "google_play", "app_store"),
+        google_product_id: { bsonType: ["string", "null"], maxLength: 120 },
+        apple_product_id: { bsonType: ["string", "null"], maxLength: 120 },
+        renewal_type: oneOf("prepaid", "recurring"),
         created_at: date,
         updated_at: date,
       },
     ),
     indexes: [{ key: { is_active: 1, display_order: 1, _id: 1 }, name: "catalog" }],
+  },
+  plan_versions: {
+    validator: schema(["plan_id", "version", "snapshot", "created_at"], {
+      _id: str,
+      plan_id: str,
+      version: { bsonType: ["int", "long"], minimum: 1 },
+      snapshot: { bsonType: "object" },
+      created_by: nullable(str),
+      created_at: date,
+    }),
+    indexes: [{ key: { plan_id: 1, version: -1 }, unique: true, name: "plan_version_unique" }],
   },
   mobile_users: {
     validator: schema(["role", "display_name", "language", "status", "created_at", "updated_at"], {
@@ -303,15 +329,37 @@ const DEFINITIONS = {
         duration_days: { bsonType: ["int", "long"], minimum: 1 },
         contact_limit: { bsonType: ["int", "long", "null"], minimum: 1 },
         amount_inr: { bsonType: ["int", "long"], minimum: 0 },
-        status: oneOf("pending", "paid", "failed", "cancelled"),
+        status: oneOf(
+          "created",
+          "pending",
+          "processing",
+          "paid",
+          "failed",
+          "cancelled",
+          "refunded",
+          "partially_refunded",
+        ),
         idempotency_key: { bsonType: "string", minLength: 8, maxLength: 100 },
         store_transaction_id: nullable(str),
+        // Gateway data. The purchase is the payment ledger row; its terms are copied
+        // from the plan at checkout so later plan edits never change what was bought.
+        provider: { bsonType: ["string", "null"], maxLength: 40 },
+        provider_ref: nullable(str),
+        provider_payment_id: nullable(str),
+        checkout_url: { bsonType: ["string", "null"], maxLength: 500 },
+        currency: oneOf("INR"),
+        plan_version: { bsonType: ["int", "long"], minimum: 1 },
+        platform: { bsonType: ["string", "null"], maxLength: 20 },
+        refunded_amount_inr: { bsonType: ["int", "long"], minimum: 0 },
+        status_history: { bsonType: "array" },
         created_at: date,
         settled_at: nullable(date),
       },
     ),
     indexes: [
       { key: { business_id: 1, idempotency_key: 1 }, unique: true, name: "idempotency_unique" },
+      { key: { business_id: 1, created_at: -1 }, name: "business_recent" },
+      { key: { status: 1, settled_at: -1 }, name: "status_settled" },
       {
         key: { store_transaction_id: 1 },
         unique: true,
@@ -319,10 +367,111 @@ const DEFINITIONS = {
         partialFilterExpression: { store_transaction_id: { $type: "string" } },
       },
       {
-        key: { created_at: 1 },
-        name: "pending",
-        partialFilterExpression: { status: "pending" },
+        key: { provider: 1, provider_ref: 1 },
+        unique: true,
+        name: "provider_ref_unique",
+        partialFilterExpression: { provider_ref: { $type: "string" } },
       },
+      {
+        key: { provider: 1, provider_payment_id: 1 },
+        unique: true,
+        name: "provider_payment_unique",
+        partialFilterExpression: { provider_payment_id: { $type: "string" } },
+      },
+      {
+        key: { created_at: 1 },
+        name: "open_purchases",
+        partialFilterExpression: { status: { $in: ["created", "pending"] } },
+      },
+    ],
+    retireIndexes: ["pending"],
+  },
+  payment_events: {
+    // One row per provider event id: a redelivered or concurrent event is recognised
+    // and never processed twice. Payloads are not kept, only what was decided.
+    validator: schema(["provider", "event_id", "event_type", "received_at", "outcome"], {
+      _id: str,
+      provider: str,
+      event_id: str,
+      event_type: str,
+      purchase_id: nullable(str),
+      outcome: oneOf("received", "applied", "ignored", "rejected", "deferred", "error"),
+      detail: { bsonType: ["string", "null"], maxLength: 200 },
+      attempts: { bsonType: ["int", "long"], minimum: 1 },
+      received_at: date,
+      processed_at: nullable(date),
+    }),
+    indexes: [
+      { key: { purchase_id: 1, received_at: -1 }, name: "purchase" },
+      { key: { received_at: -1 }, name: "recent" },
+    ],
+  },
+  notifications: {
+    // In-app inbox for a business. Content is a kind plus data; the app writes the text.
+    validator: schema(["business_id", "kind", "created_at"], {
+      _id: str,
+      business_id: str,
+      kind: str,
+      data: { bsonType: "object" },
+      dedupe_key: nullable(str),
+      created_at: date,
+      read_at: nullable(date),
+    }),
+    indexes: [
+      { key: { business_id: 1, created_at: -1 }, name: "inbox" },
+      {
+        key: { business_id: 1, dedupe_key: 1 },
+        unique: true,
+        name: "dedupe_unique",
+        partialFilterExpression: { dedupe_key: { $type: "string" } },
+      },
+    ],
+  },
+  refunds: {
+    validator: schema(
+      ["purchase_id", "business_id", "amount_inr", "currency", "status", "requested_at"],
+      {
+        _id: str,
+        purchase_id: str,
+        business_id: str,
+        amount_inr: { bsonType: ["int", "long"], minimum: 1 },
+        currency: oneOf("INR"),
+        status: oneOf("requested", "processing", "processed", "failed"),
+        reason: { bsonType: ["string", "null"], maxLength: 200 },
+        provider_refund_id: nullable(str),
+        requested_by: nullable(str),
+        requested_at: date,
+        processed_at: nullable(date),
+      },
+    ),
+    indexes: [
+      { key: { purchase_id: 1, requested_at: -1 }, name: "purchase" },
+      { key: { status: 1, requested_at: -1 }, name: "status" },
+      {
+        key: { provider_refund_id: 1 },
+        unique: true,
+        name: "provider_refund_unique",
+        partialFilterExpression: { provider_refund_id: { $type: "string" } },
+      },
+    ],
+  },
+  billing_audit_logs: {
+    // Append-only trail of every payment and entitlement decision.
+    validator: schema(["actor", "action", "business_id", "at"], {
+      _id: str,
+      actor: { bsonType: "string", maxLength: 80 },
+      action: { bsonType: "string", minLength: 1, maxLength: 80 },
+      purchase_id: nullable(str),
+      subscription_id: { bsonType: ["int", "long", "null"] },
+      business_id: str,
+      from_status: { bsonType: ["string", "null"] },
+      to_status: { bsonType: ["string", "null"] },
+      detail: { bsonType: ["object", "null"] },
+      at: date,
+    }),
+    indexes: [
+      { key: { purchase_id: 1, at: 1 }, name: "purchase" },
+      { key: { business_id: 1, at: -1 }, name: "business" },
     ],
   },
   subscriptions: {
@@ -342,6 +491,7 @@ const DEFINITIONS = {
         starts_at: date,
         expires_at: date,
         cancelled_at: nullable(date),
+        cancel_reason: { bsonType: ["string", "null"], maxLength: 40 },
         created_at: date,
       },
     ),
@@ -360,6 +510,7 @@ const DEFINITIONS = {
       _id: str,
       subscription_id: int,
       worker_id: int,
+      business_id: nullable(str),
       first_contacted_at: date,
     }),
     indexes: [
@@ -410,6 +561,13 @@ async function ensureSchema(db) {
       }
     }
     if (!created) await db.command({ collMod: name, ...options });
+    for (const indexName of def.retireIndexes ?? []) {
+      try {
+        await db.collection(name).dropIndex(indexName);
+      } catch (error) {
+        if (error.code !== 27 && error.code !== 26) throw error; // already gone
+      }
+    }
     if (def.indexes.length) await db.collection(name).createIndexes(def.indexes);
   }
 }

@@ -11,6 +11,7 @@ import 'package:zludo/models.dart';
 import 'package:zludo/photo_picker.dart';
 import 'package:zludo/profile_widgets.dart';
 import 'package:zludo/session_store.dart';
+import 'package:zludo/store_billing.dart';
 import 'package:zludo/subscription_api.dart';
 
 const _unavailable =
@@ -128,6 +129,14 @@ class _Subscription extends DemoSubscriptionApi {
   bool fail = false;
   int calls = 0;
   SubscriptionInfo info = SubscriptionInfo.none;
+  List<PaymentRecord> payments = const [];
+  List<SubscriptionPeriod> periods = const [];
+
+  @override
+  Future<List<PaymentRecord>> paymentHistory() async => payments;
+
+  @override
+  Future<List<SubscriptionPeriod>> subscriptionHistory() async => periods;
 
   @override
   Future<SubscriptionInfo> status() async {
@@ -142,10 +151,60 @@ late _Picker _picker;
 late MemorySessionStore _store;
 late AppState _state;
 
+class _HeldStore implements StoreBillingGateway {
+  _HeldStore(this.held);
+
+  final List<StoreReceipt> held;
+  final finished = <String>[];
+
+  @override
+  Future<bool> isAvailable() async => true;
+
+  @override
+  Future<StoreReceipt> buy(String productId) => throw UnimplementedError();
+
+  @override
+  Future<void> finish(StoreReceipt receipt) async =>
+      finished.add(receipt.token);
+
+  @override
+  Future<List<StoreReceipt>> unfinished() async => held;
+}
+
+class _RestoringSubscription extends _Subscription {
+  final answers = <String, RestoreResult>{};
+  final sent = <String>[];
+
+  @override
+  Future<RestoreResult> restoreStorePurchase(StoreReceipt receipt) async {
+    sent.add(receipt.token);
+    return answers[receipt.token] ?? RestoreResult.none;
+  }
+}
+
+class _InboxSubscription extends _Subscription {
+  Inbox inbox = Inbox.empty;
+  int marked = 0;
+  bool inboxFails = false;
+
+  @override
+  Future<Inbox> notifications() async {
+    if (inboxFails) throw const AccountApiException(AccountError.network);
+    return inbox;
+  }
+
+  @override
+  Future<void> markNotificationsRead() async {
+    marked++;
+    inbox = Inbox(items: inbox.items, unread: 0);
+  }
+}
+
 Future<void> _open(
   WidgetTester tester, {
   UserRole role = UserRole.worker,
   SubscriptionApi? subscriptionApi,
+  StoreBillingGateway? storeBilling,
 }) async {
   _api = _Api();
   _picker = _Picker();
@@ -156,6 +215,7 @@ Future<void> _open(
           store: _store,
           accountApi: _api,
           subscriptionApi: subscriptionApi,
+          storeBilling: storeBilling,
         )
         ..signIn('+91 9876543210')
         ..setRole(role)
@@ -223,6 +283,185 @@ void main() {
       api.fail = false;
       await _tapVisible(tester, find.text('Unable to load subscription'));
       expect(find.text('No active subscription'), findsOneWidget);
+    });
+
+    testWidgets('My Subscription lists payments, plan history and terms', (
+      tester,
+    ) async {
+      final api = _Subscription()
+        ..info = SubscriptionInfo(
+          SubscriptionState.active,
+          planName: 'Enterprise',
+          expiresAt: DateTime(2030, 1, 1),
+          contactsRemaining: 7,
+          daysRemaining: 20,
+        )
+        ..payments = [
+          PaymentRecord(
+            id: 'p1',
+            planName: 'Enterprise',
+            amountInr: 499,
+            status: 'partially_refunded',
+            createdAt: DateTime(2026, 1, 2),
+            refundedAmountInr: 100,
+          ),
+          const PaymentRecord(
+            id: 'p2',
+            planName: 'Monthly',
+            amountInr: 199,
+            status: 'failed',
+          ),
+        ]
+        ..periods = const [
+          SubscriptionPeriod(
+            id: '1',
+            planName: 'Monthly',
+            status: 'refunded',
+            contactsUsed: 1,
+            contactsLimit: 5,
+          ),
+        ];
+      await _open(tester, role: UserRole.business, subscriptionApi: api);
+      await _tapVisible(tester, find.text('My Subscription'));
+      expect(find.text('Payment History'), findsOneWidget);
+      expect(find.text('20 days left'), findsOneWidget);
+      expect(find.textContaining('Partly refunded'), findsOneWidget);
+      expect(find.textContaining('Failed'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Plan history'), 200);
+      expect(find.text('Plan history'), findsOneWidget);
+      expect(find.textContaining('never renew automatically'), findsOneWidget);
+      expect(find.text('Restore purchases'), findsOneWidget);
+      expect(find.textContaining('Google Play'), findsOneWidget);
+      final before = api.calls;
+      await _tapVisible(tester, find.text('Restore purchases'));
+      expect(api.calls, greaterThan(before));
+      expect(
+        find.text('Subscription refreshed from the server.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('My Subscription says so when there are no payments', (
+      tester,
+    ) async {
+      await _open(tester, role: UserRole.business);
+      await _tapVisible(tester, find.text('My Subscription'));
+      expect(find.text('No payments yet.'), findsOneWidget);
+    });
+
+    testWidgets('Restore sends held store purchases to the server first', (
+      tester,
+    ) async {
+      const a = StoreReceipt(
+        platform: 'google_play',
+        productId: 'p',
+        token: 'applied',
+      );
+      const b = StoreReceipt(
+        platform: 'google_play',
+        productId: 'p',
+        token: 'known',
+      );
+      const c = StoreReceipt(
+        platform: 'google_play',
+        productId: 'p',
+        token: 'refused',
+      );
+      final api = _RestoringSubscription()
+        ..answers['applied'] = RestoreResult.restored
+        ..answers['known'] = RestoreResult.known;
+      final store = _HeldStore([a, b, c]);
+      await _open(
+        tester,
+        role: UserRole.business,
+        subscriptionApi: api,
+        storeBilling: store,
+      );
+      await _tapVisible(tester, find.text('My Subscription'));
+      await _tapVisible(tester, find.text('Restore purchases'));
+      expect(api.sent, ['applied', 'known', 'refused']);
+      // Only what the server accepted is finished in the store.
+      expect(store.finished, ['applied', 'known']);
+      expect(
+        find.text('Your purchase was found and your plan is now active.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Restore without a store only refreshes from the server', (
+      tester,
+    ) async {
+      final api = _RestoringSubscription();
+      await _open(tester, role: UserRole.business, subscriptionApi: api);
+      await _tapVisible(tester, find.text('My Subscription'));
+      await _tapVisible(tester, find.text('Restore purchases'));
+      expect(api.sent, isEmpty);
+      expect(
+        find.text('Subscription refreshed from the server.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Notifications shows what happened and marks it read', (
+      tester,
+    ) async {
+      final api = _InboxSubscription()
+        ..inbox = Inbox(
+          unread: 2,
+          items: [
+            AppNotification(
+              id: 'n1',
+              kind: 'payment_succeeded',
+              createdAt: DateTime(2026, 1, 2),
+              data: const {'planName': 'Monthly', 'amountInr': 199},
+            ),
+            AppNotification(
+              id: 'n2',
+              kind: 'subscription_expiring',
+              createdAt: DateTime(2026, 1, 3),
+              data: const {
+                'planName': 'Monthly',
+                'expiresAt': '2026-01-05T10:00:00.000',
+              },
+              read: true,
+            ),
+            const AppNotification(
+              id: 'n3',
+              kind: 'from_a_newer_server',
+              createdAt: null,
+            ),
+          ],
+        );
+      await _open(tester, role: UserRole.business, subscriptionApi: api);
+      expect(find.text('2 new'), findsOneWidget);
+      await _tapVisible(tester, find.text('Notifications'));
+      expect(
+        find.text('Payment of ₹199 received. Monthly is active.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Monthly ends on 5 Jan 2026'), findsOneWidget);
+      expect(find.textContaining('newer'), findsNothing);
+      expect(api.marked, 1);
+    });
+
+    testWidgets('Notifications says so when the inbox is empty', (
+      tester,
+    ) async {
+      await _open(tester, role: UserRole.business);
+      await _tapVisible(tester, find.text('Notifications'));
+      expect(find.text('No notifications yet.'), findsOneWidget);
+    });
+
+    testWidgets('Notifications reports a load error and retries', (
+      tester,
+    ) async {
+      final api = _InboxSubscription()..inboxFails = true;
+      await _open(tester, role: UserRole.business, subscriptionApi: api);
+      await _tapVisible(tester, find.text('Notifications'));
+      expect(find.text('Retry'), findsOneWidget);
+      api.inboxFails = false;
+      await _tapVisible(tester, find.text('Retry'));
+      expect(find.text('No notifications yet.'), findsOneWidget);
     });
 
     testWidgets('shows unlimited contacts when the API has no limit', (

@@ -20,6 +20,8 @@ table { width: 100%; border-collapse: collapse; text-align: left; white-space: n
 th { height: 41px; padding: 0 14px; background: #fafbfd; color: #8490a0; font-size: 9px; font-weight: 700; }
 td { max-width: 240px; height: 48px; padding: 0 14px; border-top: 1px solid #f0f2f5; color: #48576a; font-size: 10px; }
 .cell-value { display: block; overflow: hidden; max-width: 210px; text-overflow: ellipsis; }
+.cell-link { display: block; overflow: hidden; max-width: 210px; color: #245fc9; font-weight: 650; text-decoration: none; text-overflow: ellipsis; }
+.cell-link:hover { text-decoration: underline; }
 .status { display: inline-flex; min-height: 21px; align-items: center; padding: 0 7px; border-radius: 20px; font-size: 8px; font-weight: 700; text-transform: capitalize; }
 .status.good { background: #eaf7f0; color: #23825b; }.status.bad { background: #fff0ef; color: #b4514d; }.status.pending { background: #fff5e7; color: #aa762b; }.status.neutral { background: #f1f3f6; color: #718094; }
 .pagination { display: flex; min-height: 53px; align-items: center; justify-content: space-between; padding: 0 15px; border-top: 1px solid #edf0f4; color: #657489; font-size: 9px; }
