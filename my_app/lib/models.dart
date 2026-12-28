@@ -186,6 +186,30 @@ enum Skill {
     'शेतमजूर',
     'কৃষি শ্রমিক',
     'ખેત મજૂર',
+  ),
+  carcleaner(
+    '🚿',
+    Icons.local_car_wash,
+    'Car Cleaner',
+    'कार क्लीनर',
+    'கார் கிளீனர்',
+    'కార్ క్లీనర్',
+    'ಕಾರ್ ಕ್ಲೀನರ್',
+    'कार क्लीनर',
+    'কার ক্লিনার',
+    'કાર ક્લીનર',
+  ),
+  all(
+    '🧰',
+    Icons.apps,
+    'alll',
+    'all',
+    'all',
+    'all',
+    'all',
+    'all',
+    'all',
+    'all',
   );
 
   const Skill(
@@ -202,6 +226,16 @@ enum Skill {
   );
 
   static final Map<String, Map<AppLanguage, String>> _serverLabels = {};
+  static final Map<String, String> _serverImages = {};
+
+  static void applyServerImages(Map<String, String> urls) {
+    _serverImages
+      ..clear()
+      ..addAll(urls);
+  }
+
+  /// Photo uploaded in the admin console; null until one exists.
+  String? get imageUrl => _serverImages[name];
 
   static void applyServerLabels(Map<String, Map<AppLanguage, String>> labels) {
     _serverLabels
@@ -252,6 +286,8 @@ enum Skill {
     loading,
     mechanic,
     farm,
+    carcleaner,
+    all,
   ];
 
   // Typical daily wage range in rupees, shown as a hint to workers.
@@ -270,6 +306,8 @@ enum Skill {
     driver => (700, 1000),
     gardener => (450, 650),
     mechanic => (800, 1100),
+    carcleaner => (400, 600),
+    all => (500, 800),
   };
 }
 

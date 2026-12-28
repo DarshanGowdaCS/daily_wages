@@ -22,28 +22,38 @@ class SkillImage extends StatelessWidget {
       builder: (context, constraints) {
         final dpr = MediaQuery.devicePixelRatioOf(context);
         final width = constraints.maxWidth;
-        return Image.asset(
+        final cacheWidth = width.isFinite && width > 0
+            ? (width * dpr).round()
+            : null;
+        Widget fallback() => ColoredBox(
+          color: kBlueLight,
+          child: Center(
+            child: Icon(
+              skill.icon,
+              size: math.max(24, math.min(width, constraints.maxHeight) * 0.45),
+              color: kBlue,
+            ),
+          ),
+        );
+        final bundled = Image.asset(
           skill.asset,
           fit: BoxFit.cover,
           width: double.infinity,
           height: double.infinity,
-          cacheWidth: width.isFinite && width > 0
-              ? (width * dpr).round()
-              : null,
+          cacheWidth: cacheWidth,
           excludeFromSemantics: true,
-          errorBuilder: (_, _, _) => ColoredBox(
-            color: kBlueLight,
-            child: Center(
-              child: Icon(
-                skill.icon,
-                size: math.max(
-                  24,
-                  math.min(width, constraints.maxHeight) * 0.45,
-                ),
-                color: kBlue,
-              ),
-            ),
-          ),
+          errorBuilder: (_, _, _) => fallback(),
+        );
+        final url = skill.imageUrl;
+        if (url == null) return bundled;
+        return Image.network(
+          url,
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+          cacheWidth: cacheWidth,
+          excludeFromSemantics: true,
+          errorBuilder: (_, _, _) => bundled,
         );
       },
     );
