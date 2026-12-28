@@ -97,7 +97,9 @@ class AppStoreGateway implements StoreBillingGateway {
     _waiting[productId] = done;
     try {
       final started = await _iap.buyConsumable(
-        purchaseParam: PurchaseParam(productDetails: found.productDetails.first),
+        purchaseParam: PurchaseParam(
+          productDetails: found.productDetails.first,
+        ),
       );
       if (!started) {
         throw const StoreBillingException(StoreBillingFailure.failed);
